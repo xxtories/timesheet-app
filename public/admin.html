@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/csrf.js"></script>
+    <link rel="stylesheet" href="/theme.css">
+    <style>
+        .tab-active { border-bottom: 2px solid #0f172a; color: #0f172a; font-weight: 600; }
+        .tab-inactive { color: #64748b; }
+        .tab-inactive:hover { color: #334155; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans text-gray-800">
+    <nav class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="brand-lockup">
+                <span class="brand-mark" aria-hidden="true">TP</span>
+                <div>
+                    <h1 class="brand-name">TimePortal</h1>
+                    <p class="workspace-label">Administrator workspace</p>
+                </div>
+            </div>
+            <a href="/" class="text-gray-500 hover:text-red-600 font-medium text-sm transition">Sign Out</a>
+        </div>
+        <div class="max-w-7xl mx-auto px-4 flex space-x-6 overflow-x-auto no-scrollbar">
+            <button onclick="switchTab('overview')" id="tab-overview" class="pb-3 px-1 tab-active transition whitespace-nowrap">Overview</button>
+            <button onclick="switchTab('manage')" id="tab-manage" class="pb-3 px-1 tab-inactive transition whitespace-nowrap">Manage Projects</button>
+            <button onclick="switchTab('workers')" id="tab-workers" class="pb-3 px-1 tab-inactive transition whitespace-nowrap">Workers Directory</button>
+            <button onclick="switchTab('date-reports')" id="tab-date-reports" class="pb-3 px-1 tab-inactive transition whitespace-nowrap text-blue-700 font-bold">Date Reports</button>
+            <button onclick="switchTab('clients')" id="tab-clients" class="pb-3 px-1 tab-inactive transition whitespace-nowrap">Client Details</button>
+            <button onclick="switchTab('approvals')" id="tab-approvals" class="pb-3 px-1 tab-inactive transition whitespace-nowrap">Timesheet Approvals</button>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <div id="view-overview" class="space-y-8">
+            <div class="page-heading">
+                <p class="page-kicker">OVERVIEW</p>
+                <h2>Company performance</h2>
+            </div>
+            <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200 flex flex-wrap items-end gap-4">
+                <div>
+                    <label for="overviewStart" class="block text-sm font-bold text-gray-700 mb-1">Start Date</label>
+                    <input type="date" id="overviewStart" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="overviewEnd" class="block text-sm font-bold text-gray-700 mb-1">End Date</label>
+                    <input type="date" id="overviewEnd" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <button onclick="loadOverview()" class="bg-blue-600 text-white px-6 py-2 rounded font-bold hover:bg-blue-700 shadow">Update Overview</button>
+                <p class="ml-auto text-sm text-gray-500" id="overviewPeriodLabel"></p>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="adminStatsGrid"></div>
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-slate-50"><h2 class="text-lg font-bold text-slate-800">Projects with Valid Time in Selected Period</h2></div>
+                <table class="w-full text-left">
+                    <thead><tr class="bg-slate-100 text-slate-500 text-xs uppercase"><th class="px-6 py-3">Project</th><th class="px-6 py-3">Workers</th><th class="px-6 py-3">Clients</th><th class="px-6 py-3">Valid Time</th></tr></thead>
+                    <tbody id="adminProjectsTable" class="text-sm divide-y divide-gray-100"></tbody>
+                </table>
+            </div>
+            <section id="overviewProjectDetails" class="hidden bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 id="overviewProjectTitle" class="text-lg font-bold text-slate-800">Project</h2>
+                        <p id="overviewProjectPeriod" class="text-sm text-gray-500"></p>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <p class="text-sm font-bold text-emerald-700">Valid Total: <span id="overviewProjectTotal"></span></p>
+                        <button type="button" onclick="closeProjectPeriod()" class="rounded border border-gray-300 px-3 py-2 text-sm font-bold text-gray-700 hover:bg-gray-100">Close</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead><tr class="bg-gray-50 text-xs uppercase text-gray-500"><th class="px-6 py-3">Worker</th><th class="px-6 py-3">Email</th><th class="px-6 py-3">Clients Handled</th><th class="px-6 py-3 text-right">Valid Hours in Period</th></tr></thead>
+                        <tbody id="overviewProjectWorkersTable" class="divide-y divide-gray-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <div id="view-date-reports" class="hidden space-y-6">
+            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 flex flex-wrap justify-between items-end gap-4">
+                <div class="flex gap-4 items-end">
+                    <div><label class="block text-sm font-bold text-gray-700 mb-1">Start Date</label><input type="date" id="adminRepStart" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500"></div>
+                    <div><label class="block text-sm font-bold text-gray-700 mb-1">End Date</label><input type="date" id="adminRepEnd" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500"></div>
+                    <button onclick="generateAdminDateReport()" class="bg-blue-600 text-white px-6 py-2 rounded font-bold hover:bg-blue-700 shadow">Generate</button>
+                </div>
+                <button onclick="exportCSV()" class="text-slate-600 font-bold hover:text-slate-900 border px-4 py-2 rounded flex items-center bg-gray-50">⬇ Export All Data to CSV</button>
+            </div>
+
+            <div id="adminReportResults" class="hidden space-y-6">
+                <div class="bg-gradient-to-r from-blue-900 to-slate-800 p-6 rounded-lg shadow-md text-white flex justify-between items-center">
+                    <div>
+                        <h2 class="text-lg font-semibold text-blue-200">Total Valid Work Logged</h2>
+                        <p class="text-sm text-gray-300">Across all workers, <span id="adminReportPeriodLabel"></span></p>
+                    </div>
+                    <div class="flex gap-8 text-right">
+                        <div><p class="text-xs font-bold uppercase text-blue-200">Valid</p><p class="text-3xl font-black" id="adminGlobalPeriodTotal">0h</p></div>
+                        <div><p class="text-xs font-bold uppercase text-red-200">Fired excluded</p><p class="text-3xl font-black text-red-200" id="adminGlobalFiredTotal">0h</p></div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-6 py-3">Worker Name</th><th class="px-6 py-3">Projects Contributed To</th><th class="px-6 py-3">Clients Handled</th><th class="px-6 py-3">Valid Time in Period</th><th class="px-6 py-3 text-right">Actions</th></tr></thead>
+                        <tbody id="adminPeriodWorkersTable" class="text-sm divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-200 bg-slate-50 flex justify-between items-center">
+                        <h2 class="text-lg font-bold text-slate-800">Timesheet Entries in Selected Period</h2>
+                        <span id="adminEntriesPeriodLabel" class="text-sm text-gray-500"></span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-4 py-3">S/N</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Worker</th><th class="px-4 py-3">Project</th><th class="px-4 py-3">Client</th><th class="px-4 py-3">Time</th><th class="px-4 py-3">Status</th></tr></thead>
+                            <tbody id="adminPeriodEntriesTable" class="text-sm divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-worker-profile" class="hidden space-y-6">
+            <button onclick="returnFromWorkerProfile()" class="text-blue-600 font-bold hover:underline flex items-center">← Back to Worker List</button>
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden relative">
+                <div class="p-6 border-b bg-slate-800 text-white flex justify-between items-center">
+                    <div>
+                        <h2 class="text-3xl font-black" id="profWorkerName">Worker Name</h2>
+                        <p class="text-blue-300 font-medium" id="profWorkerEmail">email@example.com</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-sm font-bold text-gray-400 uppercase tracking-wider">All-Time Valid Total</p>
+                        <p class="text-3xl font-black text-emerald-400" id="profAllTimeTotal">0h</p>
+                    </div>
+                </div>
+
+                <div class="p-6 grid md:grid-cols-3 gap-4">
+                    <div class="bg-blue-50 border border-blue-200 p-5 rounded-lg col-span-1 h-fit">
+                        <p class="text-xs font-bold text-blue-800 uppercase mb-1">Time in Selected Period</p>
+                        <p class="text-3xl font-black text-blue-700" id="profPeriodTotal">0h</p>
+                        <p class="text-xs text-blue-600 mt-2">Only includes valid time.</p>
+                    </div>
+
+                    <div class="bg-emerald-50 border border-emerald-200 p-5 rounded-lg h-fit">
+                        <p class="text-xs font-bold text-emerald-800 uppercase mb-1">Active Days (Mon-Fri)</p>
+                        <p class="text-3xl font-black text-emerald-700" id="profActiveDays">0</p>
+                    </div>
+
+                    <div class="bg-amber-50 border border-amber-200 p-5 rounded-lg h-fit">
+                        <p class="text-xs font-bold text-amber-800 uppercase mb-1">Missed Weekdays</p>
+                        <p class="text-3xl font-black text-amber-700" id="profMissedDays">0</p>
+                    </div>
+
+                    <div class="col-span-full space-y-2">
+                        <h3 class="font-bold text-gray-800 border-b pb-2">Currently Assigned Projects</h3>
+                        <div id="profAssignments" class="flex flex-wrap gap-2 pt-2"></div>
+                    </div>
+                </div>
+
+                <div class="border-t">
+                    <div class="bg-gray-50 px-6 py-3 font-bold text-gray-700 border-b flex justify-between items-center">
+                        <span>Timesheet Entries in Selected Period</span>
+                        <span id="profHistoryPeriod" class="text-sm font-normal text-gray-500"></span>
+                    </div>
+                    <div class="overflow-x-auto max-h-96">
+                        <table class="w-full text-left">
+                            <thead class="sticky top-0 bg-white shadow-sm">
+                                <tr class="text-gray-500 text-xs uppercase"><th class="px-6 py-3">S/N</th><th class="px-6 py-3">Work Date</th><th class="px-6 py-3">Submitted</th><th class="px-6 py-3">Project</th><th class="px-6 py-3">Client</th><th class="px-6 py-3">Time</th><th class="px-6 py-3 text-right">Status / Admin Action</th></tr>
+                            </thead>
+                            <tbody id="profHistoryTable" class="text-sm divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-clients" class="hidden space-y-6">
+            <div class="flex gap-2 border-b border-gray-200" role="tablist" aria-label="Client details views">
+                <button id="clientWorkersTab" onclick="switchClientDetailsSection('workers')" class="px-4 py-3 border-b-2 border-slate-800 text-slate-900 font-bold" role="tab" aria-selected="true">All Workers</button>
+                <button id="clientProjectsTab" onclick="switchClientDetailsSection('projects')" class="px-4 py-3 border-b-2 border-transparent text-gray-500 font-bold" role="tab" aria-selected="false">Clients by Project</button>
+            </div>
+
+            <section id="clientWorkersPanel" class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden" role="tabpanel">
+                <div class="px-6 py-4 border-b border-gray-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="text-lg font-bold text-slate-800">All Registered Workers</h2>
+                    <button type="button" onclick="toggleClientWorkerForm()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700">+ Add Worker</button>
+                </div>
+                <form id="clientCreateWorkerForm" class="hidden p-5 border-b border-gray-200 grid md:grid-cols-2 gap-4" onsubmit="createWorkerFromClientDetails(event)">
+                    <div>
+                        <label for="clientNewWorkerName" class="block text-sm font-bold text-gray-700 mb-1">Worker Name</label>
+                        <input id="clientNewWorkerName" type="text" maxlength="120" required class="block w-full border border-gray-300 p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="clientNewWorkerEmail" class="block text-sm font-bold text-gray-700 mb-1">Email</label>
+                        <input id="clientNewWorkerEmail" type="email" maxlength="254" required class="block w-full border border-gray-300 p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="clientNewWorkerPassword" class="block text-sm font-bold text-gray-700 mb-1">Initial Password</label>
+                        <input id="clientNewWorkerPassword" type="password" minlength="8" required class="block w-full border border-gray-300 p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700">Create Worker Account</button>
+                    </div>
+                    <p id="clientCreateWorkerMessage" class="md:col-span-2 text-sm" role="status"></p>
+                </form>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-6 py-3">Worker</th><th class="px-6 py-3">Email</th><th class="px-6 py-3 text-center">Projects Assigned</th><th class="px-6 py-3 text-right">Valid Hours</th></tr></thead>
+                        <tbody id="clientAllWorkersTable" class="text-sm divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="clientProjectsPanel" class="hidden space-y-6" role="tabpanel">
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200 grid md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="clientProjectSelect" class="block text-sm font-bold text-gray-700 mb-1">ACTIVE PROJECT</label>
+                        <select id="clientProjectSelect" onchange="loadProjectClientsForDetails()" class="block w-full border border-gray-300 p-2.5 rounded-lg bg-white outline-none"></select>
+                    </div>
+                    <div>
+                        <label for="clientSelect" class="block text-sm font-bold text-gray-700 mb-1">CLIENTS ASSIGNED TO PROJECT</label>
+                        <select id="clientSelect" onchange="loadClientDetails()" class="block w-full border border-gray-300 p-2.5 rounded-lg bg-white outline-none"></select>
+                    </div>
+                </div>
+
+                <form id="createClientForm" class="bg-white p-5 rounded-lg shadow-sm border border-gray-200 space-y-3" onsubmit="createClientFromDetails(event)">
+                    <div>
+                        <label for="newClientNames" class="block text-sm font-bold text-gray-700 mb-1">Paste clients into the selected project</label>
+                        <p class="text-sm text-gray-500 mb-2">Use one client per line, or paste rows/columns. Existing clients are attached if missing from this project; duplicates already in this project are reported and not added again.</p>
+                        <textarea id="newClientNames" rows="5" maxlength="50000" required placeholder="Client One&#10;Client Two&#10;Client Three" class="block w-full border border-gray-300 p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="submit" class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg font-bold hover:bg-emerald-700">Add Clients to Selected Project</button>
+                        <p id="createClientMessage" class="text-sm" role="status"></p>
+                    </div>
+                </form>
+
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="px-5 py-4 border-b border-gray-200 bg-slate-50">
+                        <h2 class="text-lg font-bold text-slate-800">Clients grouped by project</h2>
+                        <p class="mt-1 text-sm text-gray-500">Each project shows its registered client count. Projects with no clients are marked so missing assignments are easy to spot.</p>
+                    </div>
+                    <div id="clientProjectSummary" class="grid sm:grid-cols-3 gap-3 p-5 border-b border-gray-200"></div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-5 py-3">Client</th><th class="px-5 py-3">Project</th><th class="px-5 py-3">Project State</th><th class="px-5 py-3 text-right">Action</th></tr></thead>
+                            <tbody id="allClientAssignmentsTable" class="text-sm divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <div id="clientDetailsContent" class="hidden bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-emerald-50 flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-emerald-900" id="detailClientName">Client Name</h2>
+                    <div class="space-x-2">
+                        <button onclick="restoreGlobalClient()" class="text-sm bg-gray-200 text-gray-700 font-bold px-3 py-1 rounded hover:bg-gray-300">Undo Fire / Restore</button>
+                        <button onclick="fireGlobalClient()" class="text-sm bg-red-600 text-white font-bold px-3 py-1 rounded shadow hover:bg-red-700">FIRE THIS CLIENT GLOBALLY</button>
+                    </div>
+                </div>
+                <div class="p-5 border-b border-gray-200">
+                    <div class="mb-3">
+                        <h3 class="font-bold text-gray-800">Assigned Projects</h3>
+                        <p class="text-sm text-gray-500">Remove this client from one project without firing or changing its timesheets.</p>
+                    </div>
+                    <table class="w-full text-left">
+                        <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-4 py-2">Project</th><th class="px-4 py-2">State</th><th class="px-4 py-2 text-right">Action</th></tr></thead>
+                        <tbody id="clientProjectsTable" class="text-sm divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+                <table class="w-full text-left">
+                    <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-6 py-3">Worker</th><th class="px-6 py-3">Project</th><th class="px-6 py-3">Days</th><th class="px-6 py-3">Total Valid Time</th></tr></thead>
+                    <tbody id="clientWorkersTable" class="text-sm divide-y divide-gray-100"></tbody>
+                </table>
+                <div class="p-4 bg-yellow-50 text-xs text-yellow-800 border-t">
+                    <strong>Admin Override:</strong> Clicking "FIRE GLOBALLY" will turn every timesheet for this client red across all workers, deduct the hours from all valid totals, and hide the client from future dropdowns.
+                </div>
+            </div>
+            </section>
+        </div>
+
+        <div id="view-manage" class="hidden space-y-6">
+            <div id="manageListMode" class="space-y-4">
+                <div class="flex justify-between items-center bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Project Workspace</h2>
+                        <p class="text-sm text-gray-500">Create, configure, and assign workers to projects.</p>
+                    </div>
+                    <button onclick="createNewProject()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow transition">+ Create New Project</button>
+                </div>
+                <div class="flex flex-wrap gap-2" role="tablist" aria-label="Project status">
+                    <button id="activeProjectsButton" onclick="loadManageProjects('active')" role="tab" aria-selected="true" class="px-4 py-2 rounded font-bold">Active Projects</button>
+                    <button id="completedProjectsButton" onclick="loadManageProjects('completed')" role="tab" aria-selected="false" class="px-4 py-2 rounded font-bold">Completed Projects</button>
+                    <button id="archivedProjectsButton" onclick="loadManageProjects('archived')" role="tab" aria-selected="false" class="px-4 py-2 rounded font-bold">Archived Projects</button>
+                </div>
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-6 py-3">Project Name</th><th class="px-6 py-3 text-right">Actions</th></tr></thead>
+                        <tbody id="manageProjectsTable" class="text-sm divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="manageEditMode" class="hidden space-y-6">
+                <button onclick="exitEditMode()" class="text-blue-600 font-semibold hover:underline flex items-center">← Back to Project List</button>
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 border-t-4 border-t-slate-800">
+                    <h2 class="text-2xl font-black text-slate-800 mb-1" id="editProjName">Project Name</h2>
+                    <p class="text-gray-500 text-sm mb-6">Any changes made here are saved instantly. Workers will immediately see assigned clients.</p>
+                    <input type="hidden" id="editProjId">
+                    <div class="grid md:grid-cols-2 gap-8">
+                        <div>
+                            <div class="flex justify-between items-end border-b pb-2 mb-4"><h3 class="font-bold text-lg text-gray-800">Assigned Workers</h3></div>
+                            <div class="mb-4">
+                                <label for="addWorkerSelect" class="block text-sm text-gray-600 mb-1">Select one or more workers (Ctrl/Command or Shift to select multiple)</label>
+                                <select id="addWorkerSelect" multiple size="6" class="block w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"></select>
+                                <button onclick="assignWorkerToProject()" class="mt-2 bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-700 font-semibold">Add Selected Workers</button>
+                            </div>
+                            <ul id="assignedWorkersList" class="space-y-2 border rounded-lg p-3 bg-gray-50 h-64 overflow-y-auto"></ul>
+                        </div>
+                        <div>
+                            <div class="flex justify-between items-end border-b pb-2 mb-4">
+                                <h3 class="font-bold text-lg text-gray-800">Assigned Clients</h3>
+                                <button onclick="createNewClient()" class="text-emerald-600 font-bold text-sm hover:underline">+ Create Client(s)</button>
+                            </div>
+                            <div class="mb-4">
+                                <label for="addClientSelect" class="block text-sm text-gray-600 mb-1">Select one or more clients (Ctrl/Command or Shift to select multiple)</label>
+                                <select id="addClientSelect" multiple size="6" class="block w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"></select>
+                                <button onclick="assignClientToProject()" class="mt-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 font-semibold">Add Selected Clients</button>
+                            </div>
+                            <ul id="assignedClientsList" class="space-y-2 border rounded-lg p-3 bg-gray-50 h-64 overflow-y-auto"></ul>
+                        </div>
+                    </div>
+                    <div id="bulkClientDialog" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="bulkClientTitle">
+                        <form class="bg-white w-full max-w-xl rounded-xl shadow-xl p-6 space-y-4" onsubmit="createBulkClients(event)">
+                            <div>
+                                <h2 id="bulkClientTitle" class="text-xl font-bold text-slate-800">Create clients from a pasted list</h2>
+                                <p class="mt-1 text-sm text-gray-600">Paste names on separate lines or copied rows/columns. Existing names will be skipped.</p>
+                            </div>
+                            <label for="bulkClientNames" class="block text-sm font-bold text-gray-700">Client names</label>
+                            <textarea id="bulkClientNames" rows="9" maxlength="50000" required class="block w-full border border-gray-300 p-3 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Client One&#10;Client Two&#10;Client Three"></textarea>
+                            <p id="bulkClientMessage" class="text-sm" role="status"></p>
+                            <div class="flex justify-end gap-2">
+                                <button type="button" onclick="closeBulkClientDialog()" class="px-4 py-2 rounded-lg border border-gray-300 font-semibold hover:bg-gray-50">Cancel</button>
+                                <button type="submit" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-emerald-700">Create and Assign</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-workers" class="hidden space-y-6">
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-slate-800 flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-white">Registered Workers</h2>
+                    <button type="button" onclick="toggleWorkerCreateForm()" class="bg-white text-slate-800 font-bold px-4 py-2 rounded hover:bg-slate-100">+ Add Worker</button>
+                </div>
+                <form id="createWorkerForm" class="hidden p-5 border-b border-gray-200 grid md:grid-cols-2 gap-4" onsubmit="createWorkerAccount(event)">
+                    <div>
+                        <label for="newWorkerName" class="block text-sm font-bold text-gray-700 mb-1">Worker Name</label>
+                        <input id="newWorkerName" type="text" maxlength="120" required class="block w-full border border-gray-300 p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="newWorkerEmail" class="block text-sm font-bold text-gray-700 mb-1">Email</label>
+                        <input id="newWorkerEmail" type="email" maxlength="254" required class="block w-full border border-gray-300 p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="newWorkerPassword" class="block text-sm font-bold text-gray-700 mb-1">Initial Password</label>
+                        <input id="newWorkerPassword" type="password" minlength="8" required class="block w-full border border-gray-300 p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700">Create Worker Account</button>
+                    </div>
+                    <p id="createWorkerMessage" class="md:col-span-2 text-sm" role="status"></p>
+                </form>
+                <div class="px-5 py-4 border-b border-gray-200 bg-slate-50 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label for="workersStart" class="block text-sm font-bold text-gray-700 mb-1">Start Date</label>
+                        <input id="workersStart" type="date" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="workersEnd" class="block text-sm font-bold text-gray-700 mb-1">End Date</label>
+                        <input id="workersEnd" type="date" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <button type="button" onclick="loadWorkersDirectory()" class="bg-blue-600 text-white px-5 py-2 rounded font-bold hover:bg-blue-700">Update Directory</button>
+                    <span id="workersPeriodLabel" class="ml-auto text-sm text-gray-500"></span>
+                </div>
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-500 text-xs uppercase">
+                            <th class="px-6 py-3">Worker Name</th>
+                            <th class="px-6 py-3">Email Address</th>
+                            <th class="px-6 py-3 text-center">Current Projects</th>
+                            <th class="px-6 py-3 text-center">Projects Worked</th>
+                            <th class="px-6 py-3 text-center">Active Days</th>
+                            <th class="px-6 py-3 text-right">Valid Hours in Period</th>
+                        </tr>
+                    </thead>
+                    <tbody id="workersDirectoryTable" class="text-sm divide-y divide-gray-100"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="view-approvals" class="hidden space-y-6">
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-yellow-50 flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-yellow-900">Pending & Recent Timesheets</h2>
+                </div>
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
+                            <th class="px-4 py-3 border-b">Worker</th>
+                            <th class="px-4 py-3 border-b">Date</th>
+                            <th class="px-4 py-3 border-b">Project/Client</th>
+                            <th class="px-4 py-3 border-b">Time</th>
+                            <th class="px-4 py-3 border-b">Status</th>
+                            <th class="px-4 py-3 border-b text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="approvalsTable" class="text-sm divide-y divide-gray-200"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, character => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[character]);
+        }
+
+        function formatTimeDisplay(decimalHours) {
+            if (!decimalHours || decimalHours === 0) return "0h";
+            const h = Math.floor(decimalHours);
+            const m = Math.round((decimalHours - h) * 60);
+            if (h > 0 && m > 0) return `${h}h ${m}m`;
+            if (h > 0) return `${h}h`;
+            return `${m}m`;
+        }
+
+        function formatDateInput(date) {
+            const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+            return localDate.toISOString().slice(0, 10);
+        }
+
+        function formatWorkDate(dateString) {
+            const [year, month, day] = dateString.split('-').map(Number);
+            return new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        function formatSubmissionTimestamp(timestamp) {
+            const submittedAt = new Date(`${timestamp.replace(' ', 'T')}Z`);
+            return Number.isNaN(submittedAt.getTime()) ? timestamp : submittedAt.toLocaleString('en-US');
+        }
+
+        function switchTab(tabName) {
+            const viewNames = ['overview', 'manage', 'workers', 'date-reports', 'worker-profile', 'clients', 'approvals'];
+            viewNames.forEach((name) => {
+                const el = document.getElementById(`view-${name}`);
+                const tab = document.getElementById(`tab-${name}`);
+                if (el) el.classList.add('hidden');
+                if (tab) tab.className = 'pb-3 px-1 tab-inactive transition whitespace-nowrap';
+            });
+
+            const targetView = document.getElementById(`view-${tabName}`);
+            if (targetView) targetView.classList.remove('hidden');
+
+            const targetTabId = tabName === 'worker-profile' ? `tab-${workerProfileReturnTab}` : `tab-${tabName}`;
+            const targetTab = document.getElementById(targetTabId);
+            if (targetTab) targetTab.className = 'pb-3 px-1 tab-active transition whitespace-nowrap text-blue-700 font-bold';
+
+            if (tabName === 'overview') loadOverview();
+            if (tabName === 'manage') loadManageProjects();
+            if (tabName === 'workers') loadWorkersDirectory();
+            if (tabName === 'clients') loadClientsDropdown();
+            if (tabName === 'approvals') loadApprovals();
+        }
+
+        async function loadOverview() {
+            const startInput = document.getElementById('overviewStart');
+            const endInput = document.getElementById('overviewEnd');
+            const today = new Date();
+            if (!startInput.value || !endInput.value) {
+                startInput.value = formatDateInput(new Date(today.getFullYear(), today.getMonth(), 1));
+                endInput.value = formatDateInput(today);
+            }
+
+            const start = startInput.value;
+            const end = endInput.value;
+            if (!start || !end) return;
+            if (start > end) return alert('Start date must be on or before the end date.');
+
+            const res = await fetch(`/api/admin/dashboard?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, { cache: 'no-store' });
+            if (res.status === 401) return window.location.href = '/';
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not load the selected overview period.');
+
+            document.getElementById('overviewPeriodLabel').innerText = `${start} to ${end}`;
+
+            document.getElementById('adminStatsGrid').innerHTML = `
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-slate-800"><p class="text-xs font-bold text-gray-400">WORKERS IN PERIOD</p><p class="text-3xl font-black">${data.stats.totalWorkers}</p></div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-blue-600"><p class="text-xs font-bold text-gray-400">PROJECTS WITH VALID TIME</p><p class="text-3xl font-black">${data.stats.totalProjects}</p></div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-emerald-500"><p class="text-xs font-bold text-gray-400">CLIENTS WITH VALID TIME</p><p class="text-3xl font-black">${data.stats.totalClients}</p></div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-indigo-500"><p class="text-xs font-bold text-gray-400">VALID HOURS IN PERIOD</p><p class="text-3xl font-black">${formatTimeDisplay(data.stats.totalHours)}</p></div>
+            `;
+
+            document.getElementById('adminProjectsTable').innerHTML = data.projects.length ? data.projects.map(p => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-6 py-4 font-bold"><button type="button" onclick="openProjectPeriod(${Number(p.id)})" class="text-blue-700 hover:underline">${escapeHtml(p.name)}</button></td>
+                    <td class="px-6 py-4">${p.workers_count} workers</td>
+                    <td class="px-6 py-4">${p.clients_count} clients</td>
+                    <td class="px-6 py-4 font-bold text-blue-600">${formatTimeDisplay(p.total_hours)}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" class="p-6 text-center text-gray-500">No valid work logged in this period.</td></tr>';
+        }
+
+        async function openProjectPeriod(projectId) {
+            const start = document.getElementById('overviewStart').value;
+            const end = document.getElementById('overviewEnd').value;
+            if (!start || !end || start > end) return alert('Select a valid overview date range first.');
+
+            const query = new URLSearchParams({ start, end });
+            const res = await fetch(`/api/admin/projects/${projectId}?${query}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not load project workers.');
+
+            document.getElementById('overviewProjectTitle').innerText = `${data.project.name} - Workers`;
+            document.getElementById('overviewProjectPeriod').innerText = `Selected period: ${start} to ${end}`;
+            const totalHours = data.workers.reduce((sum, worker) => sum + Number(worker.hours || 0), 0);
+            document.getElementById('overviewProjectTotal').innerText = formatTimeDisplay(totalHours);
+            document.getElementById('overviewProjectWorkersTable').innerHTML = data.workers.length ? data.workers.map(worker => `
+                <tr>
+                    <td class="px-6 py-4 font-semibold">${escapeHtml(worker.worker_name)}</td>
+                    <td class="px-6 py-4 text-blue-700">${escapeHtml(worker.email)}</td>
+                    <td class="px-6 py-4">${worker.clients_worked_with}</td>
+                    <td class="px-6 py-4 text-right font-bold text-emerald-700">${formatTimeDisplay(worker.hours)}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" class="p-6 text-center text-gray-500">No valid worker entries for this project in the selected period.</td></tr>';
+            document.getElementById('overviewProjectDetails').classList.remove('hidden');
+            document.getElementById('overviewProjectDetails').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function closeProjectPeriod() {
+            document.getElementById('overviewProjectDetails').classList.add('hidden');
+        }
+
+        let globalWorkers = [];
+        let globalClients = [];
+        let currentProjectView = 'active';
+        let approvalGroupsByDate = new Map();
+        let workerProfileReturnTab = 'date-reports';
+        let workerProfileRange = { start: '', end: '' };
+
+        async function loadManageProjects(view = 'active') {
+            currentProjectView = ['active', 'completed', 'archived'].includes(view) ? view : 'active';
+            ['active', 'completed', 'archived'].forEach(projectView => {
+                const button = document.getElementById(`${projectView}ProjectsButton`);
+                const selected = projectView === currentProjectView;
+                button.className = `px-4 py-2 rounded font-bold ${selected ? 'bg-slate-800 text-white' : 'bg-gray-200 text-gray-700'}`;
+                button.setAttribute('aria-selected', String(selected));
+            });
+
+            const res = await fetch(`/api/admin/dashboard?view=${currentProjectView}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not load projects.');
+            const isArchivedView = currentProjectView === 'archived';
+            const isCompletedView = currentProjectView === 'completed';
+            document.getElementById('manageProjectsTable').innerHTML = data.projects.length ? data.projects.map(p => `
+                <tr class="hover:bg-gray-50 border-b">
+                    <td class="px-6 py-4 font-bold text-lg text-slate-800">${escapeHtml(p.name)}</td>
+                    <td class="px-6 py-4 text-right">
+                        ${isArchivedView
+                            ? `<span class="text-xs uppercase font-bold text-gray-500 mr-2">Archived</span>
+                               <button onclick="restoreProject(${p.id})" class="text-emerald-700 hover:text-white font-bold bg-emerald-50 hover:bg-emerald-600 px-3 py-1 rounded">Restore</button>
+                               <button onclick="permanentlyDeleteProject(${p.id})" ${p.timesheet_count > 0 ? 'disabled title="Projects with timesheet history must remain archived"' : ''} class="text-red-700 hover:text-white font-bold bg-red-50 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1 rounded">Permanently Delete</button>
+                               ${p.timesheet_count > 0 ? `<span class="ml-2 text-xs text-gray-500">${p.timesheet_count} timesheet entries retained</span>` : ''}`
+                            : isCompletedView
+                                ? `<div class="flex flex-wrap items-center justify-end gap-2">
+                                   <span class="text-xs uppercase font-bold text-emerald-800 bg-emerald-100 px-2 py-1 rounded">Completed</span>
+                                   <button onclick="reopenProject(${p.id})" class="text-amber-800 bg-amber-50 hover:bg-amber-600 hover:text-white font-bold px-3 py-1 rounded">Undo Completion</button>
+                                   </div>`
+                            : `<div class="flex flex-wrap items-center justify-end gap-2">
+                               <button onclick="editProjectSetup(${p.id})" class="text-blue-600 hover:text-blue-800 font-bold bg-blue-50 px-3 py-1 rounded">Edit Details & Team</button>
+                               <button onclick="duplicateProject(${p.id})" class="text-slate-600 hover:text-slate-800 font-bold bg-slate-100 px-3 py-1 rounded">Duplicate</button>
+                               <button onclick="completeProject(${p.id})" class="text-emerald-800 bg-emerald-50 hover:bg-emerald-600 hover:text-white font-bold px-3 py-1 rounded">Complete Project</button>
+                               <button onclick="deleteProject(${p.id})" class="text-red-700 hover:text-white font-bold bg-red-50 hover:bg-red-600 px-3 py-1 rounded">Archive</button>
+                               </div>`}
+                    </td>
+                </tr>
+            `).join('') : `<tr><td colspan="2" class="p-6 text-center text-gray-500">No ${currentProjectView} projects.</td></tr>`;
+
+            const wRes = await fetch('/api/admin/workers', { cache: 'no-store' });
+            globalWorkers = await wRes.json();
+            const cRes = await fetch('/api/admin/clients', { cache: 'no-store' });
+            globalClients = await cRes.json();
+        }
+
+        async function createNewProject() {
+            const name = prompt('Enter a name for the new Project:');
+            if (!name) return;
+            const description = prompt('Enter a short description (optional):');
+            await fetch('/api/admin/projects', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, description: description || '' })
+            });
+            loadManageProjects();
+        }
+
+        async function duplicateProject(id) {
+            if (!confirm('This will duplicate the project, along with its assigned workers and clients. Continue?')) return;
+            await fetch(`/api/admin/projects/${id}/duplicate`, { method: 'POST' });
+            loadManageProjects();
+        }
+
+        async function deleteProject(id) {
+            if (!confirm('Archive this project? Workers will no longer be able to log time to it. Existing timesheets and historical reports will be preserved. You can restore it from Archived Projects.')) return;
+            const res = await fetch(`/api/admin/projects/${id}`, {
+                method: 'DELETE',
+                headers: { 'X-CSRF-Token': getCsrfToken() },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not archive this project.');
+            await loadManageProjects('archived');
+        }
+
+        function getCsrfToken() {
+            const cookie = document.cookie.split('; ').find(value => value.startsWith('csrfToken='));
+            return cookie ? decodeURIComponent(cookie.slice('csrfToken='.length)) : '';
+        }
+
+        async function completeProject(id) {
+            if (!confirm('Complete this project? It will remain visible to assigned workers as completed, but they will no longer be able to submit or edit time for it.')) return;
+            const res = await fetch(`/api/admin/projects/${id}/complete`, {
+                method: 'POST',
+                headers: { 'X-CSRF-Token': getCsrfToken() },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not complete this project.');
+            await loadManageProjects('completed');
+        }
+
+        async function reopenProject(id) {
+            if (!confirm('Undo project completion? Assigned workers will be able to submit time to this project again.')) return;
+            const res = await fetch(`/api/admin/projects/${id}/reopen`, {
+                method: 'POST',
+                headers: { 'X-CSRF-Token': getCsrfToken() },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not undo project completion.');
+            await loadManageProjects('completed');
+        }
+
+        async function restoreProject(id) {
+            const res = await fetch(`/api/admin/projects/${id}/restore`, {
+                method: 'POST',
+                headers: { 'X-CSRF-Token': getCsrfToken() },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not restore this project.');
+            await loadManageProjects('active');
+        }
+
+        async function permanentlyDeleteProject(id) {
+            if (!confirm('Permanently delete this project and its assignments? This cannot be undone. Projects with any timesheet history cannot be deleted.')) return;
+            const res = await fetch(`/api/admin/projects/${id}/permanent`, {
+                method: 'DELETE',
+                headers: { 'X-CSRF-Token': getCsrfToken() },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not permanently delete this project.');
+            await loadManageProjects('archived');
+        }
+
+        function exitEditMode() {
+            document.getElementById('manageListMode').classList.remove('hidden');
+            document.getElementById('manageEditMode').classList.add('hidden');
+        }
+
+        async function editProjectSetup(id) {
+            document.getElementById('manageListMode').classList.add('hidden');
+            document.getElementById('manageEditMode').classList.remove('hidden');
+            document.getElementById('editProjId').value = id;
+            await refreshProjectEditData(id);
+            document.getElementById('addWorkerSelect').innerHTML = globalWorkers.map(w => `<option value="${Number(w.id)}">${escapeHtml(w.name)}</option>`).join('');
+            document.getElementById('addClientSelect').innerHTML = globalClients.map(c => `<option value="${Number(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+        }
+
+        async function refreshProjectEditData(id) {
+            const res = await fetch(`/api/admin/projects/${id}/manage`, { cache: 'no-store' });
+            const data = await res.json();
+            document.getElementById('editProjName').innerText = 'Editing: ' + data.project.name;
+
+            const wList = document.getElementById('assignedWorkersList');
+            wList.innerHTML = data.workers.length === 0 ? '<p class="text-sm text-gray-400 p-2">No workers assigned.</p>' : '';
+            data.workers.forEach((w) => {
+                wList.innerHTML += `<li class="flex justify-between items-center bg-white border p-2 rounded shadow-sm"><span class="font-semibold">${escapeHtml(w.name)}</span> <button onclick="removeWorkerFromProject(${Number(w.id)})" class="text-red-500 text-sm font-bold hover:underline">Remove</button></li>`;
+            });
+
+            const cList = document.getElementById('assignedClientsList');
+            cList.innerHTML = data.clients.length === 0 ? '<p class="text-sm text-gray-400 p-2">No clients assigned.</p>' : '';
+            data.clients.forEach((c) => {
+                cList.innerHTML += `<li class="flex justify-between items-center bg-white border p-2 rounded shadow-sm"><span class="font-semibold">${escapeHtml(c.name)}</span> <button onclick="removeClientFromProjectSetup(${Number(c.id)})" class="text-red-500 text-sm font-bold hover:underline">Remove</button></li>`;
+            });
+        }
+
+        async function assignWorkerToProject() {
+            const pId = document.getElementById('editProjId').value;
+            const workerIds = Array.from(document.getElementById('addWorkerSelect').selectedOptions, option => Number(option.value));
+            if (!workerIds.length) return alert('Select at least one worker.');
+            const res = await fetch(`/api/admin/projects/${pId}/workers`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ workerIds })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not assign workers to this project.');
+            document.getElementById('addWorkerSelect').selectedIndex = -1;
+            await refreshProjectEditData(pId);
+        }
+
+        async function removeWorkerFromProject(wId) {
+            const pId = document.getElementById('editProjId').value;
+            await fetch(`/api/admin/projects/${pId}/workers/${wId}`, { method: 'DELETE' });
+            refreshProjectEditData(pId);
+        }
+
+        async function assignClientToProject() {
+            const pId = document.getElementById('editProjId').value;
+            const clientIds = Array.from(document.getElementById('addClientSelect').selectedOptions, option => Number(option.value));
+            if (!clientIds.length) return alert('Select at least one client.');
+            const res = await fetch(`/api/admin/projects/${pId}/clients`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ clientIds })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not assign clients to this project.');
+            document.getElementById('addClientSelect').selectedIndex = -1;
+            await refreshProjectEditData(pId);
+        }
+
+        async function removeClientFromProjectSetup(cId) {
+            const pId = document.getElementById('editProjId').value;
+            const res = await fetch(`/api/admin/projects/${pId}/clients/${cId}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not remove this client from the project.');
+            refreshProjectEditData(pId);
+        }
+
+        async function createNewClient() {
+            document.getElementById('bulkClientNames').value = '';
+            document.getElementById('bulkClientMessage').innerText = '';
+            document.getElementById('bulkClientDialog').classList.remove('hidden');
+            document.getElementById('bulkClientNames').focus();
+        }
+
+        function closeBulkClientDialog() {
+            document.getElementById('bulkClientDialog').classList.add('hidden');
+        }
+
+        async function createBulkClients(event) {
+            event.preventDefault();
+            const projectId = document.getElementById('editProjId').value;
+            const names = document.getElementById('bulkClientNames').value;
+            const message = document.getElementById('bulkClientMessage');
+            const res = await fetch('/api/admin/clients/bulk', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
+                body: JSON.stringify({ names, projectId })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                message.className = 'text-sm text-red-600';
+                message.innerText = data.error || 'Could not create clients.';
+                return;
+            }
+            const cRes = await fetch('/api/admin/clients', { cache: 'no-store' });
+            globalClients = await cRes.json();
+            document.getElementById('addClientSelect').innerHTML = globalClients.map(c => `<option value="${Number(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+            await refreshProjectEditData(projectId);
+            closeBulkClientDialog();
+            document.getElementById('bulkClientNames').value = '';
+            const skippedMessage = data.skippedNames.length ? ` ${data.skippedNames.length} already existed and were skipped.` : '';
+            alert(`${data.createdNames.length} client${data.createdNames.length === 1 ? '' : 's'} created and assigned to this project.${skippedMessage}`);
+        }
+
+        async function loadWorkersDirectory() {
+            const startInput = document.getElementById('workersStart');
+            const endInput = document.getElementById('workersEnd');
+            const today = new Date();
+            if (!startInput.value || !endInput.value) {
+                startInput.value = formatDateInput(new Date(today.getFullYear(), today.getMonth(), 1));
+                endInput.value = formatDateInput(today);
+            }
+            const start = startInput.value;
+            const end = endInput.value;
+            if (!start || !end) return;
+            if (start > end) return alert('Start date must be on or before the end date.');
+
+            const query = new URLSearchParams({ start, end });
+            const res = await fetch(`/api/admin/workers_directory?${query}`, { cache: 'no-store' });
+            const workers = await res.json();
+            if (!res.ok) return alert(workers.error || 'Could not load the selected worker range.');
+            document.getElementById('workersPeriodLabel').innerText = `${start} to ${end}`;
+            document.getElementById('workersDirectoryTable').innerHTML = workers.length ? workers.map(worker => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-6 py-4 font-bold"><button type="button" onclick="openWorkerProfile(${Number(worker.id)}, '${start}', '${end}', 'workers')" class="text-blue-700 hover:underline">${escapeHtml(worker.name)}</button></td>
+                    <td class="px-6 py-4 text-blue-600">${escapeHtml(worker.email)}</td>
+                    <td class="px-6 py-4 text-center">${worker.projects_assigned}</td>
+                    <td class="px-6 py-4 text-center">${worker.projects_worked}</td>
+                    <td class="px-6 py-4 text-center">${worker.active_days}</td>
+                    <td class="px-6 py-4 font-bold text-emerald-600 text-right">${formatTimeDisplay(worker.total_hours)}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="6" class="p-6 text-center text-gray-500">No workers found.</td></tr>';
+        }
+
+        function toggleWorkerCreateForm() {
+            document.getElementById('createWorkerForm').classList.toggle('hidden');
+            document.getElementById('createWorkerMessage').innerText = '';
+        }
+
+        async function createWorkerAccount(event) {
+            event.preventDefault();
+            const message = document.getElementById('createWorkerMessage');
+            const worker = {
+                name: document.getElementById('newWorkerName').value.trim(),
+                email: document.getElementById('newWorkerEmail').value.trim(),
+                password: document.getElementById('newWorkerPassword').value
+            };
+            const res = await fetch('/api/admin/workers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
+                body: JSON.stringify(worker)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                message.className = 'md:col-span-2 text-sm text-red-600';
+                message.innerText = data.error || 'Could not create worker account.';
+                return;
+            }
+
+            document.getElementById('createWorkerForm').reset();
+            message.className = 'md:col-span-2 text-sm text-emerald-700';
+            message.innerText = `Worker account created for ${data.name}. Assign them to a project from Manage Projects.`;
+            await loadWorkersDirectory();
+        }
+
+        async function generateAdminDateReport() {
+            const start = document.getElementById('adminRepStart').value;
+            const end = document.getElementById('adminRepEnd').value;
+            if (!start || !end) return alert('Select Start and End dates.');
+            if (start > end) return alert('Start date must be on or before the end date.');
+
+            const res = await fetch(`/api/admin/reports/date?start=${start}&end=${end}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not load the selected period.');
+
+            document.getElementById('adminReportResults').classList.remove('hidden');
+            const periodLabel = `${start} to ${end}`;
+            document.getElementById('adminReportPeriodLabel').innerText = periodLabel;
+            document.getElementById('adminEntriesPeriodLabel').innerText = periodLabel;
+            document.getElementById('adminGlobalPeriodTotal').innerText = formatTimeDisplay(data.summary.total_hours);
+            const firedTotal = data.entries
+                .filter(entry => entry.status === 'Fired')
+                .reduce((total, entry) => total + entry.hours_worked, 0);
+            document.getElementById('adminGlobalFiredTotal').innerText = formatTimeDisplay(firedTotal);
+
+            const tbody = document.getElementById('adminPeriodWorkersTable');
+            if (data.workers.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-gray-500">No valid work logged in this period.</td></tr>';
+            } else {
+                tbody.innerHTML = data.workers.map(w => `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-6 py-4 font-bold"><button type="button" onclick="openWorkerProfile(${Number(w.id)}, '${start}', '${end}', 'date-reports')" class="text-blue-700 hover:underline">${escapeHtml(w.name)}</button></td>
+                        <td class="px-6 py-4">${w.projects_count}</td>
+                        <td class="px-6 py-4">${w.clients_count}</td>
+                        <td class="px-6 py-4 font-black text-blue-600">${formatTimeDisplay(w.total_hours)}</td>
+                        <td class="px-6 py-4 text-right">
+                            <button onclick="openWorkerProfile(${w.id}, '${start}', '${end}', 'date-reports')" class="bg-blue-50 text-blue-700 font-bold px-4 py-2 rounded shadow-sm hover:bg-blue-600 hover:text-white transition">View Full Profile</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            const entriesTable = document.getElementById('adminPeriodEntriesTable');
+            entriesTable.innerHTML = data.entries.length ? data.entries.map((entry, index) => {
+                const isFired = entry.status === 'Fired';
+                const date = new Date(`${entry.date_worked}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                const rowClass = isFired ? 'bg-red-50 text-red-700 line-through' : 'hover:bg-slate-50';
+                const statusClass = isFired ? 'bg-red-200 text-red-800' : 'bg-slate-100 text-slate-700';
+                return `
+                    <tr class="${rowClass}">
+                        <td class="px-4 py-3">${index + 1}</td>
+                        <td class="px-4 py-3">${date}</td>
+                        <td class="px-4 py-3 font-semibold">${escapeHtml(entry.worker_name)}</td>
+                        <td class="px-4 py-3">${escapeHtml(entry.project_name)}</td>
+                        <td class="px-4 py-3">${escapeHtml(entry.client_name)}</td>
+                        <td class="px-4 py-3 font-bold">${formatTimeDisplay(entry.hours_worked)}</td>
+                        <td class="px-4 py-3"><span class="px-2 py-1 rounded text-xs font-bold ${statusClass}">${escapeHtml(entry.status)}</span></td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="7" class="p-6 text-center text-gray-500">No timesheet entries in this period.</td></tr>';
+        }
+
+        async function openWorkerProfile(workerId, start = '', end = '', returnTab = 'date-reports') {
+            if (!start || !end) {
+                const rangeInputs = returnTab === 'workers'
+                    ? [document.getElementById('workersStart'), document.getElementById('workersEnd')]
+                    : [document.getElementById('adminRepStart'), document.getElementById('adminRepEnd')];
+                start = rangeInputs[0].value;
+                end = rangeInputs[1].value;
+            }
+            if (!start || !end) return alert('Select a date range before opening a worker profile.');
+
+            workerProfileReturnTab = returnTab;
+            workerProfileRange = { start, end };
+            const query = new URLSearchParams({ start, end });
+            const res = await fetch(`/api/admin/workers/${workerId}/profile?${query}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not load this worker profile.');
+
+            document.getElementById('profWorkerName').innerText = data.worker.name;
+            document.getElementById('profWorkerEmail').innerText = data.worker.email;
+            document.getElementById('profAllTimeTotal').innerText = formatTimeDisplay(data.allTime);
+            document.getElementById('profPeriodTotal').innerText = formatTimeDisplay(data.periodTotal);
+            document.getElementById('profActiveDays').innerText = data.activeDays;
+            document.getElementById('profMissedDays').innerText = data.missedDays;
+            document.getElementById('profHistoryPeriod').innerText = `${start} to ${end}`;
+
+            document.getElementById('profAssignments').innerHTML = data.assignedProjects.length > 0
+                ? data.assignedProjects.map(p => `<span class="bg-gray-200 text-gray-800 px-3 py-1 rounded-full text-xs font-bold">${escapeHtml(p.name)}</span>`).join('')
+                : '<span class="text-gray-400 text-sm">No active projects.</span>';
+
+            document.getElementById('profHistoryTable').innerHTML = data.history.length ? data.history.map((row, idx) => {
+                const dateStr = formatWorkDate(row.date_worked);
+                const submittedAt = formatSubmissionTimestamp(row.submitted_at);
+                const isFired = row.status === 'Fired';
+                const rowClass = isFired ? 'bg-red-50 text-red-600' : 'hover:bg-gray-50 text-gray-800';
+                const textStyle = isFired ? 'line-through' : '';
+
+                let actionBtn = isFired
+                    ? `<button onclick="restoreIndividualTimesheet(${row.id}, ${workerId})" class="text-xs bg-gray-800 text-white font-bold px-2 py-1 rounded hover:bg-gray-700">Restore Data</button>`
+                    : `<span class="text-xs font-semibold px-2 py-1 rounded ${row.status === 'Approved' ? 'bg-green-100 text-green-800' : row.status === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'}">${escapeHtml(row.status)}</span>`;
+
+                return `
+                    <tr class="${rowClass}">
+                        <td class="px-6 py-3 font-semibold">${idx + 1}</td>
+                        <td class="px-6 py-3">${dateStr}</td>
+                        <td class="px-6 py-3">${submittedAt}</td>
+                        <td class="px-6 py-3 ${textStyle}">${escapeHtml(row.project_name)}</td>
+                        <td class="px-6 py-3 font-bold ${textStyle}">${escapeHtml(row.client_name)}</td>
+                        <td class="px-6 py-3 font-black">${formatTimeDisplay(row.hours_worked)}</td>
+                        <td class="px-6 py-3 text-right">${actionBtn}</td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="7" class="p-6 text-center text-gray-500">No submissions in this date range.</td></tr>';
+
+            switchTab('worker-profile');
+        }
+
+        function returnFromWorkerProfile() {
+            switchTab(workerProfileReturnTab);
+        }
+
+        async function restoreIndividualTimesheet(timesheetId, workerId) {
+            if (!confirm('Restore this data? It will become valid again and be added to the totals.')) return;
+            await fetch(`/api/admin/timesheets/${timesheetId}/restore`, { method: 'POST' });
+            await openWorkerProfile(workerId, workerProfileRange.start, workerProfileRange.end, workerProfileReturnTab);
+        }
+
+        async function loadClientsDropdown() {
+            const [projectResponse, workerResponse, assignmentResponse] = await Promise.all([
+                fetch('/api/admin/dashboard', { cache: 'no-store' }),
+                fetch('/api/admin/workers_directory', { cache: 'no-store' }),
+                fetch('/api/admin/clients/assignments', { cache: 'no-store' })
+            ]);
+            const projectData = await projectResponse.json();
+            const workers = await workerResponse.json();
+            const assignments = await assignmentResponse.json();
+            const projectSelect = document.getElementById('clientProjectSelect');
+            const clientSelect = document.getElementById('clientSelect');
+
+            projectSelect.innerHTML = projectData.projects.length
+                ? projectData.projects.map(project => `<option value="${Number(project.id)}">${escapeHtml(project.name)}</option>`).join('')
+                : '<option value="">No active projects</option>';
+            projectSelect.disabled = projectData.projects.length === 0;
+            renderClientWorkers(workers);
+            renderClientAssignments(assignments, projectData.projects);
+
+            if (!projectData.projects.length) {
+                clientSelect.innerHTML = '<option value="">No project clients</option>';
+                clientSelect.disabled = true;
+                document.getElementById('clientDetailsContent').classList.add('hidden');
+                return;
+            }
+            clientSelect.disabled = false;
+            await loadProjectClientsForDetails();
+        }
+
+        function renderClientAssignments(assignments, projects) {
+            const activeProjectIds = new Set(projects.map(project => Number(project.id)));
+            const activeAssignments = assignments.filter(assignment => activeProjectIds.has(Number(assignment.project_id)));
+            const counts = new Map();
+            const rowsByProject = new Map();
+            activeAssignments.forEach(assignment => {
+                const projectId = Number(assignment.project_id);
+                counts.set(projectId, (counts.get(projectId) || 0) + 1);
+                if (!rowsByProject.has(projectId)) rowsByProject.set(projectId, []);
+                rowsByProject.get(projectId).push(assignment);
+            });
+            const projectsWithClients = projects.filter(project => (counts.get(Number(project.id)) || 0) > 0).length;
+            const projectsWithoutClients = projects.length - projectsWithClients;
+            document.getElementById('clientProjectSummary').innerHTML = `
+                <div class="rounded-lg bg-slate-50 border p-3"><div class="text-xs font-bold uppercase text-gray-500">Projects</div><div class="mt-1 text-xl font-black text-slate-800">${projects.length}</div></div>
+                <div class="rounded-lg bg-emerald-50 border border-emerald-100 p-3"><div class="text-xs font-bold uppercase text-emerald-800">Client assignments</div><div class="mt-1 text-xl font-black text-emerald-800">${activeAssignments.length}</div></div>
+                <div class="rounded-lg ${projectsWithoutClients ? 'bg-amber-50 border-amber-100 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-700'} border p-3"><div class="text-xs font-bold uppercase">Projects with no clients</div><div class="mt-1 text-xl font-black">${projectsWithoutClients}</div></div>
+            `;
+
+            const projectRows = projects.map(project => {
+                const clientRows = rowsByProject.get(Number(project.id)) || [];
+                const count = clientRows.length;
+                const projectHeading = `
+                    <tr class="bg-slate-100 border-t-2 border-slate-200">
+                        <th colspan="4" class="px-5 py-3 text-left">
+                            <span class="font-bold text-slate-800">${escapeHtml(project.name)}</span>
+                            <span class="ml-2 text-xs font-bold ${project.is_completed ? 'text-slate-600' : 'text-emerald-700'}">${project.is_completed ? 'Completed' : 'Active'}</span>
+                            <span class="ml-2 text-xs font-semibold text-gray-600">${count} ${count === 1 ? 'client' : 'clients'}</span>
+                        </th>
+                    </tr>`;
+                if (!count) {
+                    return projectHeading + '<tr><td colspan="4" class="px-5 py-3 text-sm text-amber-800">No clients assigned to this project.</td></tr>';
+                }
+                const clientRowsHtml = clientRows
+                    .sort((a, b) => a.client_name.localeCompare(b.client_name, undefined, { sensitivity: 'base' }))
+                    .map(assignment => {
+                        const status = assignment.client_status === 'Fired' ? 'Fired' : 'Active';
+                        const statusClasses = status === 'Fired'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-emerald-100 text-emerald-800';
+                        return `
+                            <tr>
+                                <td class="px-5 py-3 font-semibold">${escapeHtml(assignment.client_name)}</td>
+                                <td class="px-5 py-3">${escapeHtml(project.name)}</td>
+                                <td class="px-5 py-3"><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-bold ${statusClasses}">${status}</span></td>
+                                <td class="px-5 py-3 text-right"><button onclick="removeClientFromProject(${Number(assignment.client_id)}, ${Number(project.id)})" class="text-red-700 hover:text-white bg-red-50 hover:bg-red-600 px-3 py-1 rounded font-bold">Remove</button></td>
+                            </tr>
+                        `;
+                    }).join('');
+                return projectHeading + clientRowsHtml;
+            }).join('');
+            document.getElementById('allClientAssignmentsTable').innerHTML = projectRows || '<tr><td colspan="4" class="p-6 text-center text-gray-500">No projects are available.</td></tr>';
+        }
+
+        function renderClientWorkers(workers) {
+            document.getElementById('clientAllWorkersTable').innerHTML = workers.length ? workers.map(worker => `
+                <tr>
+                    <td class="px-6 py-4 font-bold">${escapeHtml(worker.name)}</td>
+                    <td class="px-6 py-4 text-blue-600">${escapeHtml(worker.email)}</td>
+                    <td class="px-6 py-4 text-center">${worker.projects_assigned}</td>
+                    <td class="px-6 py-4 text-right font-bold">${formatTimeDisplay(worker.total_hours)}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" class="p-6 text-center text-gray-500">No workers registered.</td></tr>';
+        }
+
+        function toggleClientWorkerForm() {
+            document.getElementById('clientCreateWorkerForm').classList.toggle('hidden');
+            document.getElementById('clientCreateWorkerMessage').innerText = '';
+        }
+
+        async function createWorkerFromClientDetails(event) {
+            event.preventDefault();
+            const message = document.getElementById('clientCreateWorkerMessage');
+            const worker = {
+                name: document.getElementById('clientNewWorkerName').value.trim(),
+                email: document.getElementById('clientNewWorkerEmail').value.trim(),
+                password: document.getElementById('clientNewWorkerPassword').value
+            };
+            const res = await fetch('/api/admin/workers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
+                body: JSON.stringify(worker)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                message.className = 'md:col-span-2 text-sm text-red-600';
+                message.innerText = data.error || 'Could not create worker account.';
+                return;
+            }
+
+            document.getElementById('clientCreateWorkerForm').reset();
+            const workersResponse = await fetch('/api/admin/workers_directory', { cache: 'no-store' });
+            const workers = await workersResponse.json();
+            renderClientWorkers(workers);
+            message.className = 'md:col-span-2 text-sm text-emerald-700';
+            message.innerText = `Worker account created for ${data.name}. Assign them to a project from Manage Projects.`;
+        }
+
+        function switchClientDetailsSection(section) {
+            const showWorkers = section === 'workers';
+            document.getElementById('clientWorkersPanel').classList.toggle('hidden', !showWorkers);
+            document.getElementById('clientProjectsPanel').classList.toggle('hidden', showWorkers);
+            document.getElementById('clientWorkersTab').className = showWorkers
+                ? 'px-4 py-3 border-b-2 border-slate-800 text-slate-900 font-bold'
+                : 'px-4 py-3 border-b-2 border-transparent text-gray-500 font-bold';
+            document.getElementById('clientProjectsTab').className = showWorkers
+                ? 'px-4 py-3 border-b-2 border-transparent text-gray-500 font-bold'
+                : 'px-4 py-3 border-b-2 border-slate-800 text-slate-900 font-bold';
+            document.getElementById('clientWorkersTab').setAttribute('aria-selected', String(showWorkers));
+            document.getElementById('clientProjectsTab').setAttribute('aria-selected', String(!showWorkers));
+        }
+
+        async function loadProjectClientsForDetails() {
+            const projectId = document.getElementById('clientProjectSelect').value;
+            const clientSelect = document.getElementById('clientSelect');
+            if (!projectId) {
+                clientSelect.innerHTML = '<option value="">Choose an active project first</option>';
+                document.getElementById('clientDetailsContent').classList.add('hidden');
+                return;
+            }
+
+            const res = await fetch(`/api/projects/${projectId}/clients`, { cache: 'no-store' });
+            const clients = await res.json();
+            clientSelect.innerHTML = clients.length
+                ? '<option value="">Choose a client...</option>' + clients.map(client => `<option value="${Number(client.id)}">${escapeHtml(client.name)}</option>`).join('')
+                : '<option value="">No clients assigned to this project</option>';
+            if (clients.length) {
+                clientSelect.value = clients[0].id;
+                await loadClientDetails();
+            } else {
+                document.getElementById('clientDetailsContent').classList.add('hidden');
+            }
+        }
+
+        async function loadClientDetails() {
+            const clientId = document.getElementById('clientSelect').value;
+            if (!clientId) return document.getElementById('clientDetailsContent').classList.add('hidden');
+            const res = await fetch(`/api/admin/clients/${clientId}`, { cache: 'no-store' });
+            const data = await res.json();
+
+            document.getElementById('detailClientName').innerText = data.client.name;
+            document.getElementById('clientProjectsTable').innerHTML = data.projects.length ? data.projects.map(project => `
+                <tr>
+                    <td class="px-4 py-3 font-semibold">${escapeHtml(project.name)}</td>
+                    <td class="px-4 py-3">${project.is_active ? 'Active' : 'Archived'}</td>
+                    <td class="px-4 py-3 text-right"><button onclick="removeClientFromProject(${data.client.id}, ${project.id})" class="text-red-700 hover:text-white bg-red-50 hover:bg-red-600 px-3 py-1 rounded font-bold">Delete from Project</button></td>
+                </tr>
+            `).join('') : '<tr><td colspan="3" class="p-4 text-center text-gray-500">This client is not assigned to any projects.</td></tr>';
+            document.getElementById('clientWorkersTable').innerHTML = data.records.length ? data.records.map(r => `
+                <tr class="hover:bg-emerald-50/50">
+                    <td class="px-6 py-4 font-bold text-gray-800">${escapeHtml(r.worker_name)}</td>
+                    <td class="px-6 py-4 text-gray-600">${escapeHtml(r.project_name)}</td>
+                    <td class="px-6 py-4 text-gray-600">${r.days} days</td>
+                    <td class="px-6 py-4 font-bold text-emerald-600">${formatTimeDisplay(r.hours)}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" class="p-6 text-center text-gray-500">No work has been recorded for this client.</td></tr>';
+            document.getElementById('clientDetailsContent').classList.remove('hidden');
+        }
+
+        async function removeClientFromProject(clientId, projectId) {
+            if (!confirm('Remove this client from this project only? Existing timesheets remain valid and unchanged. Use FIRE THIS CLIENT GLOBALLY only if you intend to invalidate all of the client\'s hours.')) return;
+            const res = await fetch(`/api/admin/clients/${clientId}/projects/${projectId}`, { method: 'DELETE', cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not remove this client from the project.');
+            await refreshClientProjectAssignments();
+            await loadProjectClientsForDetails();
+        }
+
+        async function refreshClientProjectAssignments() {
+            const [assignmentResponse, activeProjectResponse] = await Promise.all([
+                fetch('/api/admin/clients/assignments', { cache: 'no-store' }),
+                fetch('/api/admin/dashboard', { cache: 'no-store' })
+            ]);
+            const [assignments, activeProjects] = await Promise.all([
+                assignmentResponse.json(),
+                activeProjectResponse.json()
+            ]);
+            renderClientAssignments(assignments, activeProjects.projects);
+        }
+
+        async function createClientFromDetails(event) {
+            event.preventDefault();
+            const message = document.getElementById('createClientMessage');
+            const names = document.getElementById('newClientNames').value;
+            const projectId = document.getElementById('clientProjectSelect').value;
+            if (!projectId) {
+                message.className = 'w-full text-sm text-red-600';
+                message.innerText = 'Choose an active project before adding a client.';
+                return;
+            }
+            const res = await fetch('/api/admin/clients/bulk', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
+                body: JSON.stringify({ names, projectId })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                message.className = 'w-full text-sm text-red-600';
+                message.innerText = data.error || 'Could not create client.';
+                return;
+            }
+
+            document.getElementById('newClientNames').value = '';
+            await refreshClientProjectAssignments();
+            await loadProjectClientsForDetails();
+            message.className = 'text-sm text-emerald-700';
+            const summaries = [
+                `${data.createdNames.length} created`,
+                `${data.assignedExistingNames.length} existing clients added to this project`,
+                `${data.alreadyAssignedNames.length} already assigned`,
+                `${data.duplicateInputNames.length} repeated in pasted list`
+            ];
+            message.innerText = `Complete: ${summaries.join('; ')}.`;
+        }
+
+        async function fireGlobalClient() {
+            const clientId = document.getElementById('clientSelect').value;
+            if (!clientId) return;
+            if (!confirm("⚠️ WARNING: This will instantly turn EVERY timesheet for this client to 'Fired' across all workers, and hide the client from future project assignments. Proceed?")) return;
+            await fetch(`/api/admin/clients/${clientId}/fire`, { method: 'POST' });
+            alert('Client Fired Globally. All past records have been invalidated.');
+            await refreshClientProjectAssignments();
+            await loadClientDetails();
+        }
+
+        async function restoreGlobalClient() {
+            const clientId = document.getElementById('clientSelect').value;
+            if (!clientId) return;
+            if (!confirm("Restore this client? This will change all their 'Fired' timesheets back to valid records.")) return;
+            await fetch(`/api/admin/clients/${clientId}/restore`, { method: 'POST' });
+            alert('Client Data Restored!');
+            loadClientDetails();
+        }
+
+        async function loadApprovals() {
+            const res = await fetch('/api/admin/timesheets', { cache: 'no-store' });
+            const data = await res.json();
+            approvalGroupsByDate = new Map();
+            const tbody = document.getElementById('approvalsTable');
+            if (!data.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-gray-500">No timesheet entries yet.</td></tr>';
+                return;
+            }
+
+            data.forEach(row => {
+                const timestamp = row.submitted_at ? new Date(`${row.submitted_at.replace(' ', 'T')}Z`) : null;
+                const dateLabel = timestamp && !Number.isNaN(timestamp.getTime())
+                    ? formatDateInput(timestamp)
+                    : row.submitted_date || 'Unknown date';
+                const submittedDate = /^\d{4}-\d{2}-\d{2}$/.test(dateLabel) ? dateLabel : 'Unknown date';
+                if (!approvalGroupsByDate.has(submittedDate)) approvalGroupsByDate.set(submittedDate, []);
+                approvalGroupsByDate.get(submittedDate).push(row);
+            });
+
+            tbody.innerHTML = Array.from(approvalGroupsByDate, ([submittedDate, entries]) => {
+                const pendingEntries = entries.filter(entry => entry.status === 'Submitted');
+                const groupActions = pendingEntries.length
+                    ? `<div class="flex gap-2"><button onclick="updateSubmissionDay('${submittedDate}', 'Approved')" class="bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white px-3 py-1 rounded font-bold">Approve All (${pendingEntries.length})</button><button onclick="updateSubmissionDay('${submittedDate}', 'Rejected')" class="bg-red-100 text-red-800 hover:bg-red-600 hover:text-white px-3 py-1 rounded font-bold">Reject All (${pendingEntries.length})</button></div>`
+                    : '<span class="text-sm font-medium text-gray-500">No pending entries</span>';
+                const groupHeader = `
+                    <tr class="bg-slate-100 border-y border-slate-200">
+                        <td colspan="6" class="px-4 py-3">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <h3 class="font-bold text-slate-800">Submitted ${submittedDate} <span class="ml-2 text-sm font-normal text-gray-500">${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}</span></h3>
+                                ${groupActions}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                const entryRows = entries.map(row => {
+                    const [year, month, day] = row.date_worked.split('-').map(Number);
+                    const dateStr = new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                const statusBadge = row.status === 'Submitted'
+                    ? '<span class="px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs">Submitted</span>'
+                    : row.status === 'Approved'
+                        ? '<span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">Approved</span>'
+                        : row.status === 'Fired'
+                            ? '<span class="px-2 py-1 bg-red-200 text-red-900 rounded-full text-xs">Fired</span>'
+                            : '<span class="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">Rejected</span>';
+
+                const reviewBtns = row.status === 'Submitted'
+                    ? `<button onclick="updateStatus(${row.id}, 'Approved')" class="text-green-600 hover:text-green-800 font-bold mr-3">Approve</button><button onclick="updateStatus(${row.id}, 'Rejected')" class="text-red-600 hover:text-red-800 font-bold">Reject</button>`
+                    : '<span class="text-gray-400 text-sm">Reviewed</span>';
+                const actionBtns = row.status === 'Fired'
+                    ? '<span class="text-gray-400 text-sm">Retained history</span>'
+                    : `<div class="flex items-center justify-end gap-3">${reviewBtns}<button onclick="deleteAdminTimesheet(${row.id})" class="text-red-700 hover:text-red-900 font-bold">Delete</button></div>`;
+
+                return `
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-4 font-bold">${escapeHtml(row.worker_name)}</td>
+                        <td class="px-4 py-4">${dateStr}</td>
+                        <td class="px-4 py-4"><div class="font-semibold">${escapeHtml(row.project_name)}</div><div class="text-xs text-gray-500">${escapeHtml(row.client_name)}</div></td>
+                        <td class="px-4 py-4 font-bold text-blue-600">${formatTimeDisplay(row.hours_worked)}</td>
+                        <td class="px-4 py-4">${statusBadge}</td>
+                        <td class="px-4 py-4 text-right">${actionBtns}</td>
+                    </tr>
+                `;
+                }).join('');
+                return groupHeader + entryRows;
+            }).join('');
+        }
+
+        async function updateSubmissionDay(submittedDate, status) {
+            const entries = approvalGroupsByDate.get(submittedDate) || [];
+            const pendingIds = entries.filter(entry => entry.status === 'Submitted').map(entry => entry.id);
+            if (!pendingIds.length) return;
+
+            let reason = null;
+            if (status === 'Rejected') {
+                reason = prompt(`Reason for rejecting all ${pendingIds.length} entries submitted ${submittedDate}:`);
+                if (reason === null) return;
+                if (!reason.trim()) return alert('A rejection reason is required.');
+            } else if (!confirm(`Approve all ${pendingIds.length} pending entries submitted ${submittedDate}?`)) {
+                return;
+            }
+
+            const res = await fetch('/api/admin/timesheets/bulk-status', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
+                body: JSON.stringify({ ids: pendingIds, status, reason })
+            });
+            const result = await res.json();
+            if (!res.ok) return alert(result.error || 'Could not update this submission group.');
+            await loadApprovals();
+        }
+
+        async function updateStatus(id, status) {
+            let reason = null;
+            if (status === 'Rejected') {
+                reason = prompt('Enter a reason for rejection:');
+                if (reason === null) return;
+            }
+            const res = await fetch(`/api/admin/timesheets/${id}/status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
+                body: JSON.stringify({ status, reason })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not update this timesheet.');
+            await loadApprovals();
+        }
+
+        async function deleteAdminTimesheet(id) {
+            if (!confirm('Permanently delete this timesheet entry? Its hours will be removed from the client\'s daily total. Fired entries are retained and cannot be deleted.')) return;
+            const res = await fetch(`/api/admin/timesheets/${id}`, { method: 'DELETE', cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not delete this timesheet entry.');
+            await loadApprovals();
+        }
+
+        async function exportCSV() {
+            const res = await fetch('/api/admin/timesheets', { cache: 'no-store' });
+            const data = await res.json();
+            if (data.length === 0) return alert('No data to export!');
+
+            let csvContent = 'data:text/csv;charset=utf-8,ID,Worker Name,Project Name,Client Name,Date Worked,Decimal Hours,Formatted Time,Status,Submitted At\n';
+            data.forEach((row) => {
+                const formattedTime = formatTimeDisplay(row.hours_worked);
+                const rowArray = [row.id, `"${row.worker_name}"`, `"${row.project_name}"`, `"${row.client_name}"`, row.date_worked, row.hours_worked, `"${formattedTime}"`, row.status, row.submitted_at];
+                csvContent += rowArray.join(',') + '\n';
+            });
+
+            const link = document.createElement('a');
+            link.setAttribute('href', encodeURI(csvContent));
+            link.setAttribute('download', `Timesheet_Export_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        loadOverview();
+    </script>
+</body>
+</html>

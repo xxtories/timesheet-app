@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Worker Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/csrf.js"></script>
+    <link rel="stylesheet" href="/theme.css">
+    <style>
+        .tab-active { border-bottom: 2px solid #2563eb; color: #1e3a8a; font-weight: 600; }
+        .tab-inactive { color: #6b7280; }
+        .tab-inactive:hover { color: #374151; }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-gray-800">
+    
+    <!-- Top Navigation -->
+    <nav class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="brand-lockup">
+                <span class="brand-mark" aria-hidden="true">TP</span>
+                <div>
+                    <h1 class="brand-name">TimePortal</h1>
+                    <p class="workspace-label" id="welcomeMsg">Welcome</p>
+                </div>
+            </div>
+            <a href="/" class="text-gray-500 hover:text-red-600 font-medium text-sm transition">Sign Out</a>
+        </div>
+        <!-- Tabs -->
+        <div class="max-w-5xl mx-auto px-4 flex space-x-6 overflow-x-auto">
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="pb-3 px-1 tab-active transition whitespace-nowrap">Dashboard</button>
+            <button onclick="switchTab('timesheet')" id="tab-timesheet" class="pb-3 px-1 tab-inactive transition whitespace-nowrap">My Timesheet</button>
+            <button onclick="switchTab('report')" id="tab-report" class="pb-3 px-1 tab-inactive transition whitespace-nowrap">Date Reports</button>
+            <button onclick="switchTab('profile')" id="tab-profile" class="pb-3 px-1 tab-inactive transition whitespace-nowrap">My Profile</button>
+        </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto px-4 py-8">
+        
+        <!-- ================= DASHBOARD VIEW ================= -->
+        <div id="view-dashboard" class="space-y-8">
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                <div class="flex items-center justify-between mb-5">
+                    <h2 class="text-lg font-bold text-gray-800">Submit Time Entry</h2>
+                    <span class="text-xs font-bold uppercase text-gray-500">Fast log</span>
+                </div>
+                <div class="grid md:grid-cols-5 gap-4">
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Project</label>
+                        <select id="projectSelect" class="block w-full rounded-lg border-gray-300 border p-3 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">Select a project</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Client</label>
+                        <select id="clientSelect" class="block w-full rounded-lg border-gray-300 border p-3 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">Choose a client</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Date</label>
+                        <input type="date" id="entryDate" class="block w-full rounded-lg border-gray-300 border p-3 focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Hours</label>
+                        <input type="number" id="entryHours" min="0" max="24" placeholder="0" class="block w-full rounded-lg border-gray-300 border p-3 focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Minutes</label>
+                        <input type="number" id="entryMinutes" min="0" max="59" step="15" placeholder="0" class="block w-full rounded-lg border-gray-300 border p-3 focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div class="md:col-span-5">
+                        <button type="button" onclick="submitTimeEntry()" class="w-full bg-blue-600 text-white p-3 rounded-lg font-bold hover:bg-blue-700 transition shadow-md">SUBMIT TIME ENTRY</button>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="statsGrid"></div>
+            <div>
+                <h2 class="text-lg font-bold text-gray-800 mb-4">My Active Projects</h2>
+                <div class="grid md:grid-cols-2 gap-4" id="projectsList"></div>
+            </div>
+            <section id="completedProjectsSection" class="hidden">
+                <h2 class="text-lg font-bold text-slate-700 mb-1">Completed Projects</h2>
+                <p class="text-sm text-gray-500 mb-4">These projects are retained for reference and no longer accept time entries.</p>
+                <div class="grid md:grid-cols-2 gap-4" id="completedProjectsList"></div>
+            </section>
+        </div>
+
+        <!-- ================= TIMESHEET VIEW ================= -->
+        <div id="view-timesheet" class="hidden space-y-6">
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50"><h2 class="text-lg font-bold text-gray-800">Submission History</h2></div>
+                <p class="px-6 py-3 text-sm text-gray-500 border-b">Entries are grouped by the month the work was performed.</p>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50 text-gray-500 text-xs uppercase">
+                                <th class="px-6 py-3 border-b">Date</th>
+                                <th class="px-6 py-3 border-b">Project</th>
+                                <th class="px-6 py-3 border-b">Client</th>
+                                <th class="px-6 py-3 border-b">Time</th>
+                                <th class="px-6 py-3 border-b">Status</th>
+                                <th class="px-6 py-3 border-b text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="timesheetTableBody" class="text-sm divide-y divide-gray-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <dialog id="editTimesheetDialog" class="w-full max-w-xl rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50">
+            <form class="space-y-5 p-6" onsubmit="saveTimesheetEdit(event)">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">Edit Timesheet Entry</h2>
+                    <p class="mt-1 text-sm text-gray-500">Saving changes resubmits this entry for review.</p>
+                </div>
+                <input type="hidden" id="editingTimesheetId">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="editProjectSelect" class="mb-1 block text-sm font-bold text-gray-700">Project</label>
+                        <select id="editProjectSelect" required onchange="loadEditProjectClients()" class="block w-full rounded-lg border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500"></select>
+                    </div>
+                    <div>
+                        <label for="editClientSelect" class="mb-1 block text-sm font-bold text-gray-700">Client</label>
+                        <select id="editClientSelect" required class="block w-full rounded-lg border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500"></select>
+                    </div>
+                    <div>
+                        <label for="editEntryDate" class="mb-1 block text-sm font-bold text-gray-700">Date</label>
+                        <input id="editEntryDate" type="date" required class="block w-full rounded-lg border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="editEntryHours" class="mb-1 block text-sm font-bold text-gray-700">Hours</label>
+                            <input id="editEntryHours" type="number" min="0" max="24" step="1" required class="block w-full rounded-lg border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label for="editEntryMinutes" class="mb-1 block text-sm font-bold text-gray-700">Minutes</label>
+                            <input id="editEntryMinutes" type="number" min="0" max="59" step="1" required class="block w-full rounded-lg border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 border-t pt-4">
+                    <button type="button" onclick="closeTimesheetEdit()" class="rounded-lg border px-4 py-2 font-bold text-gray-700 hover:bg-gray-50">Cancel</button>
+                    <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700">Save Changes</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="duplicateEntryDialog" class="w-full max-w-lg rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50">
+            <div class="space-y-5 p-6">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">Entry Already Recorded</h2>
+                    <p id="duplicateEntryMessage" class="mt-1 text-sm text-gray-600"></p>
+                </div>
+                <div>
+                    <h3 class="mb-2 text-sm font-bold uppercase text-gray-500">Recorded entry</h3>
+                    <ul id="duplicateEntryList" class="space-y-2 rounded-lg border bg-gray-50 p-4 text-sm text-gray-800"></ul>
+                </div>
+                <div class="flex justify-end gap-3 border-t pt-4">
+                    <button type="button" onclick="closeDuplicateEntryDialog()" class="rounded-lg border px-4 py-2 font-bold text-gray-700 hover:bg-gray-50">Keep Existing</button>
+                    <button id="overwriteDuplicateButton" type="button" onclick="overwriteExistingEntry()" class="hidden rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700">Overwrite Existing Entry</button>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog id="clientDailyLimitDialog" class="w-full max-w-lg rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50">
+            <div class="space-y-5 p-6">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">Client Daily Limit Reached</h2>
+                    <p class="mt-1 text-sm text-gray-600">This entry was not submitted because it would put this client over 10 hours for the day.</p>
+                </div>
+                <p id="clientDailyLimitSummary" class="rounded-lg border bg-amber-50 p-4 font-semibold text-amber-900"></p>
+                <div>
+                    <h3 class="mb-2 text-sm font-bold uppercase text-gray-500">Time already recorded</h3>
+                    <ul id="clientDailyLimitEntries" class="space-y-2 rounded-lg border bg-gray-50 p-4 text-sm text-gray-800"></ul>
+                </div>
+                <div class="flex justify-end gap-3 border-t pt-4">
+                    <button type="button" onclick="document.getElementById('clientDailyLimitDialog').close()" class="rounded-lg bg-slate-800 px-4 py-2 font-bold text-white hover:bg-slate-700">Close</button>
+                </div>
+            </div>
+        </dialog>
+
+        <!-- ================= DATE REPORTS VIEW (NEW) ================= -->
+        <div id="view-report" class="hidden space-y-6">
+            
+            <!-- Date Filter -->
+            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 flex flex-wrap gap-4 items-end">
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">Start Date</label>
+                    <input type="date" id="reportStart" class="border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">End Date</label>
+                    <input type="date" id="reportEnd" class="border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <button onclick="generateReport()" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 shadow transition">Generate Report</button>
+            </div>
+
+            <!-- Generated Report Table -->
+            <div id="reportContainer" class="hidden space-y-6">
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-200 bg-slate-800">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h2 class="text-lg font-bold text-white">Detailed Work Record</h2>
+                            <span id="reportPeriodLabel" class="text-sm text-slate-200"></span>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase">
+                                    <th class="px-4 py-3">S/N</th>
+                                    <th class="px-4 py-3">Date</th>
+                                    <th class="px-4 py-3">Project</th>
+                                    <th class="px-4 py-3">Client Name</th>
+                                    <th class="px-4 py-3">Time Worked</th>
+                                    <th class="px-4 py-3 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reportTableBody" class="text-sm divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Mathematical Breakdown -->
+                <div class="grid md:grid-cols-2 gap-6">
+                    <!-- Grand Total -->
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                        <h3 class="text-gray-500 font-bold text-sm uppercase mb-4">Total Time Summary</h3>
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-gray-700 font-semibold">Valid Work Time:</span>
+                            <span class="text-2xl font-black text-blue-600" id="reportValidTotal">0h</span>
+                        </div>
+                        <div class="flex justify-between items-center pt-2 border-t text-red-600">
+                            <span class="font-semibold">Invalidated / Fired Time:</span>
+                            <span class="font-bold" id="reportFiredTotal">0h</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-3">* Fired time is kept on record but excluded from your Valid Total.</p>
+                    </div>
+
+                    <!-- Client Breakdown -->
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                        <h3 class="text-gray-500 font-bold text-sm uppercase mb-4">Client Breakdown</h3>
+                        <div id="reportClientBreakdown" class="space-y-3">
+                            <!-- Populated via JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= PROFILE VIEW ================= -->
+        <div id="view-profile" class="hidden space-y-8">
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-5">
+                <h2 class="text-lg font-bold text-slate-800">Choose Work Period</h2>
+                <p class="mt-1 text-sm text-gray-500">Leave both dates blank to see your all-time breakdown.</p>
+                <div class="mt-4 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label for="profileStart" class="block text-sm font-bold text-gray-700 mb-1">Start Date</label>
+                        <input type="date" id="profileStart" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="profileEnd" class="block text-sm font-bold text-gray-700 mb-1">End Date</label>
+                        <input type="date" id="profileEnd" class="border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <button type="button" onclick="applyProfileDateRange()" class="bg-blue-600 text-white px-5 py-2 rounded font-bold hover:bg-blue-700">Apply Dates</button>
+                    <button type="button" onclick="clearProfileDateRange()" class="border border-gray-300 text-gray-700 px-5 py-2 rounded font-bold hover:bg-gray-50">Show All Time</button>
+                    <p id="profilePeriodLabel" class="ml-auto text-sm text-gray-500" role="status">All time</p>
+                </div>
+            </section>
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-blue-50"><h2 class="text-lg font-bold text-blue-900">Project Breakdown</h2></div>
+                <table class="w-full text-left">
+                    <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-6 py-3">Project</th><th class="px-6 py-3">Clients</th><th class="px-6 py-3">Valid Time</th><th class="px-6 py-3">Fired Time</th><th class="px-6 py-3">Details</th></tr></thead>
+                    <tbody id="profileProjects" class="text-sm divide-y divide-gray-100"></tbody>
+                </table>
+            </div>
+            <section id="profileProjectDetails" class="hidden bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 id="profileProjectDetailsTitle" class="text-lg font-bold text-slate-800">Project Details</h2>
+                        <p id="profileProjectDetailsPeriod" class="text-sm text-gray-500"></p>
+                    </div>
+                    <button type="button" onclick="closeProfileProjectDetails()" class="rounded border border-gray-300 px-3 py-2 text-sm font-bold text-gray-700 hover:bg-gray-100">Close</button>
+                </div>
+                <div id="profileProjectStats" class="grid grid-cols-2 md:grid-cols-4 gap-3 p-5 border-b border-gray-200"></div>
+                <div class="px-6 py-4 border-b border-gray-200 bg-emerald-50">
+                    <h3 class="font-bold text-emerald-900">Clients worked on</h3>
+                    <p class="mt-1 text-sm text-emerald-800">Weekdays worked and missed follow the selected date range. Valid and fired hours are shown separately.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-6 py-3">Client</th><th class="px-6 py-3">Weekdays Worked</th><th class="px-6 py-3">Weekdays Missed</th><th class="px-6 py-3">Valid Time</th><th class="px-6 py-3">Fired Time</th></tr></thead>
+                        <tbody id="profileProjectClients" class="text-sm divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </section>
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-emerald-50"><h2 class="text-lg font-bold text-emerald-900">Client Breakdown</h2></div>
+                <table class="w-full text-left">
+                    <thead><tr class="bg-gray-50 text-gray-500 text-xs uppercase"><th class="px-6 py-3">Client Name</th><th class="px-6 py-3">Project</th><th class="px-6 py-3">Days</th><th class="px-6 py-3">Total Time</th></tr></thead>
+                    <tbody id="profileClients" class="text-sm divide-y divide-gray-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const userName = localStorage.getItem('userName') || 'Worker';
+        document.getElementById('welcomeMsg').innerText = `WELCOME, ${userName.toUpperCase()}`;
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, character => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[character]);
+        }
+
+        const projectSelect = document.getElementById('projectSelect');
+        let timesheetEntriesById = new Map();
+        let profileBreakdownData = null;
+        let selectedProfileProjectId = null;
+        let pendingDuplicateSubmission = null;
+        let pendingDuplicateEntryId = null;
+        if (projectSelect) {
+            projectSelect.addEventListener('change', loadProjectClients);
+        }
+
+        function formatTimeDisplay(decimalHours) {
+            if (!decimalHours || decimalHours === 0) return "0h";
+            const h = Math.floor(decimalHours);
+            const m = Math.round((decimalHours - h) * 60);
+            if (h > 0 && m > 0) return `${h}h ${m}m`;
+            if (h > 0) return `${h}h`;
+            return `${m}m`;
+        }
+
+        function formatDateInput(dateObj) {
+            const offset = dateObj.getTimezoneOffset();
+            const local = new Date(dateObj.getTime() - offset * 60000);
+            return local.toISOString().split('T')[0];
+        }
+
+        function formatDateDisplay(dateString) {
+            const [year, month, day] = dateString.split('-').map(Number);
+            return new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        function switchTab(tabName) {
+            ['dashboard', 'timesheet', 'report', 'profile'].forEach(name => {
+                const panel = document.getElementById(`view-${name}`);
+                const tab = document.getElementById(`tab-${name}`);
+                if (panel) panel.classList.add('hidden');
+                if (tab) tab.className = 'pb-3 px-1 tab-inactive transition whitespace-nowrap';
+            });
+            const view = document.getElementById(`view-${tabName}`);
+            const tab = document.getElementById(`tab-${tabName}`);
+            if (view) view.classList.remove('hidden');
+            if (tab) tab.className = 'pb-3 px-1 tab-active transition whitespace-nowrap';
+
+            if (tabName === 'dashboard') loadDashboard();
+            if (tabName === 'timesheet') loadTimesheet();
+            if (tabName === 'profile') loadProfileBreakdown();
+
+            if (tabName === 'report' && !document.getElementById('reportStart').value) {
+                const today = new Date();
+                document.getElementById('reportEnd').value = formatDateInput(today);
+                const lastWeek = new Date();
+                lastWeek.setDate(today.getDate() - 7);
+                document.getElementById('reportStart').value = formatDateInput(lastWeek);
+            }
+        }
+
+        async function loadDashboard() {
+            const res = await fetch('/api/worker/dashboard', { cache: 'no-store' });
+            if (res.status === 401) return window.location.href = '/';
+            const data = await res.json();
+
+            document.getElementById('statsGrid').innerHTML = `
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-slate-800">
+                    <p class="text-xs font-bold text-gray-400">TOTAL HOURS</p>
+                    <p class="text-3xl font-black">${formatTimeDisplay(data.stats.totalHours)}</p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-blue-600">
+                    <p class="text-xs font-bold text-gray-400">DAYS WORKED</p>
+                    <p class="text-3xl font-black">${data.stats.daysWorked}</p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-emerald-500">
+                    <p class="text-xs font-bold text-gray-400">PROJECTS</p>
+                    <p class="text-3xl font-black">${data.stats.projectsCount}</p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-t-4 border-t-indigo-500">
+                    <p class="text-xs font-bold text-gray-400">CLIENTS</p>
+                    <p class="text-3xl font-black">${data.stats.clientsCount}</p>
+                </div>
+            `;
+
+            const projectSelect = document.getElementById('projectSelect');
+            projectSelect.innerHTML = '<option value="">Select a project</option>' + data.projects.map(project => `
+                <option value="${Number(project.id)}">${escapeHtml(project.name)}</option>
+            `).join('');
+
+            document.getElementById('projectsList').innerHTML = data.projects.length ? data.projects.map(project => `
+                <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-5">
+                    <div class="flex justify-between items-start gap-3">
+                        <div>
+                            <h3 class="text-lg font-bold text-gray-800">${escapeHtml(project.name)}</h3>
+                            <p class="text-sm text-gray-500 mt-1">${escapeHtml(project.description || 'No description provided.')}</p>
+                        </div>
+                        <span class="bg-blue-100 text-blue-700 px-2 py-1 rounded-full text-xs font-bold">${formatTimeDisplay(project.hours_logged)}</span>
+                    </div>
+                    <button onclick="document.getElementById('projectSelect').value = '${Number(project.id)}'; loadProjectClients()" class="mt-4 bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-700">Use This Project</button>
+                </div>
+            `).join('') : '<p class="col-span-full rounded-lg border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-500">No active projects are currently assigned to you.</p>';
+
+            const completedProjects = data.completedProjects || [];
+            document.getElementById('completedProjectsSection').classList.toggle('hidden', completedProjects.length === 0);
+            document.getElementById('completedProjectsList').innerHTML = completedProjects.map(project => `
+                <div class="bg-slate-50 rounded-lg border border-slate-200 shadow-sm p-5">
+                    <div class="flex justify-between items-start gap-3">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-700">${escapeHtml(project.name)}</h3>
+                            <p class="text-sm text-gray-500 mt-1">${escapeHtml(project.description || 'No description provided.')}</p>
+                        </div>
+                        <span class="bg-slate-200 text-slate-700 px-2 py-1 rounded-full text-xs font-bold">Completed</span>
+                    </div>
+                    <p class="mt-4 text-sm font-semibold text-slate-600">Previously logged: ${formatTimeDisplay(project.hours_logged)}</p>
+                </div>
+            `).join('');
+
+            if (!document.getElementById('entryDate').value) {
+                document.getElementById('entryDate').value = formatDateInput(new Date());
+            }
+
+            if (projectSelect.value) {
+                loadProjectClients();
+            } else {
+                document.getElementById('clientSelect').innerHTML = '<option value="">Choose a client</option>';
+            }
+        }
+
+        async function loadProjectClients() {
+            const projectId = document.getElementById('projectSelect').value;
+            const clientSelect = document.getElementById('clientSelect');
+            if (!projectId) {
+                clientSelect.innerHTML = '<option value="">Choose a client</option>';
+                return;
+            }
+
+            const res = await fetch(`/api/projects/${projectId}/clients`, { cache: 'no-store' });
+            const clients = await res.json();
+            if (!res.ok) {
+                clientSelect.innerHTML = '<option value="">No clients available</option>';
+                return alert(clients.error || 'Could not load project clients.');
+            }
+            clientSelect.innerHTML = '<option value="">Choose a client</option>' + clients.map(client => `
+                <option value="${Number(client.id)}">${escapeHtml(client.name)}</option>
+            `).join('');
+        }
+
+        async function submitTimeEntry() {
+            const projectId = document.getElementById('projectSelect').value;
+            const clientId = document.getElementById('clientSelect').value;
+            const date = document.getElementById('entryDate').value;
+            const hours = Number(document.getElementById('entryHours').value || 0);
+            const minutes = Number(document.getElementById('entryMinutes').value || 0);
+
+            if (!projectId || !clientId || !date) {
+                return alert('Please select a project, client, and date.');
+            }
+
+            const totalMinutes = hours * 60 + minutes;
+            if (totalMinutes <= 0) {
+                return alert('Please enter at least 1 minute of time.');
+            }
+
+            const decimalHours = Number((totalMinutes / 60).toFixed(2));
+            const payload = { projectId, clientId, date, hours: decimalHours };
+            await sendNewTimeEntry(payload);
+        }
+
+        async function sendNewTimeEntry(payload) {
+            const res = await fetch('/api/timesheets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const response = await res.json();
+            if (!res.ok) {
+                if (response.clientDailyLimit) {
+                    showClientDailyLimitDialog(response.clientDailyLimit);
+                    return;
+                }
+                if (res.status === 409 && Array.isArray(response.existingEntries)) {
+                    pendingDuplicateSubmission = payload;
+                    showDuplicateEntryDialog(response.existingEntries);
+                    return;
+                }
+                return alert(response.error || 'Could not submit timesheet.');
+            }
+
+            document.getElementById('entryHours').value = '';
+            document.getElementById('entryMinutes').value = '';
+            await Promise.all([loadDashboard(), loadTimesheet(), loadProfileBreakdown()]);
+            alert('Timesheet submitted successfully.');
+        }
+
+        function showClientDailyLimitDialog(limit) {
+            document.getElementById('clientDailyLimitSummary').textContent =
+                `${limit.clientName} | ${limit.date} | Already recorded: ${formatTimeDisplay(limit.existingMinutes / 60)} | This entry: ${formatTimeDisplay(limit.requestedMinutes / 60)} | Remaining: ${formatTimeDisplay(limit.remainingMinutes / 60)} of 10h`;
+            const entries = document.getElementById('clientDailyLimitEntries');
+            entries.textContent = limit.existingEntries.length
+                ? limit.existingEntries.map(entry => `${entry.worker_name}: ${formatTimeDisplay(entry.hours_worked)} (${entry.status})`).join('\n')
+                : 'No active time is currently recorded. A single entry cannot exceed 10h.';
+            entries.classList.add('whitespace-pre-line');
+            document.getElementById('clientDailyLimitDialog').showModal();
+        }
+
+        function showDuplicateEntryDialog(entries) {
+            const list = document.getElementById('duplicateEntryList');
+            const overwriteButton = document.getElementById('overwriteDuplicateButton');
+            list.textContent = entries.map(entry =>
+                `${entry.date_worked}: ${entry.client_name} / ${entry.project_name} / ${formatTimeDisplay(entry.hours_worked)} / ${entry.status}`
+            ).join('\n');
+            list.classList.add('whitespace-pre-line');
+
+            const canOverwrite = entries.length === 1 && ['Submitted', 'Rejected'].includes(entries[0].status);
+            pendingDuplicateEntryId = canOverwrite ? entries[0].id : null;
+            document.getElementById('duplicateEntryMessage').textContent = entries.length > 1
+                ? 'Multiple records already exist for this client and date. Edit or delete them individually before adding another.'
+                : canOverwrite
+                    ? 'You already recorded time for this client on this date. Keep it, or replace its project, date, and hours with the values you just entered.'
+                    : 'This record cannot be overwritten because it has already been approved or fired.';
+            overwriteButton.classList.toggle('hidden', !canOverwrite);
+            document.getElementById('duplicateEntryDialog').showModal();
+        }
+
+        function closeDuplicateEntryDialog() {
+            document.getElementById('duplicateEntryDialog').close();
+            pendingDuplicateSubmission = null;
+            pendingDuplicateEntryId = null;
+        }
+
+        async function overwriteExistingEntry() {
+            if (!pendingDuplicateSubmission || !pendingDuplicateEntryId) return;
+
+            const res = await fetch(`/api/worker/timesheets/${pendingDuplicateEntryId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pendingDuplicateSubmission)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                if (data.clientDailyLimit) return showClientDailyLimitDialog(data.clientDailyLimit);
+                return alert(data.error || 'Could not overwrite the existing entry.');
+            }
+
+            closeDuplicateEntryDialog();
+            document.getElementById('entryHours').value = '';
+            document.getElementById('entryMinutes').value = '';
+            await Promise.all([loadTimesheet(), loadDashboard(), loadProfileBreakdown()]);
+            if (!document.getElementById('view-report').classList.contains('hidden')) await generateReport();
+            alert('Existing entry overwritten and resubmitted.');
+        }
+
+        async function loadTimesheet() {
+            const res = await fetch('/api/worker/timesheets', { cache: 'no-store' });
+            if (res.status === 401) return window.location.href = '/';
+            const entries = await res.json();
+            if (!res.ok) return alert(entries.error || 'Could not load submission history.');
+            timesheetEntriesById = new Map(entries.map(entry => [Number(entry.id), entry]));
+
+            const tbody = document.getElementById('timesheetTableBody');
+            if (!entries.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-gray-500">No entries yet.</td></tr>';
+                return;
+            }
+
+            const minutesByMonth = new Map();
+            entries.forEach(entry => {
+                const month = entry.date_worked.slice(0, 7);
+                const minutes = Math.round(Number(entry.hours_worked) * 60);
+                minutesByMonth.set(month, (minutesByMonth.get(month) || 0) + minutes);
+            });
+
+            let currentMonth = '';
+            tbody.innerHTML = entries.map(entry => {
+                const entryMonth = entry.date_worked.slice(0, 7);
+                const monthHeading = entryMonth !== currentMonth
+                    ? `<tr class="bg-slate-100"><th colspan="6" scope="rowgroup" class="px-6 py-3 text-left font-bold text-slate-800"><div class="flex items-center justify-between gap-4"><span>${new Date(`${entryMonth}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</span><span class="shrink-0 text-sm font-semibold text-slate-600">Work time: ${formatTimeDisplay(minutesByMonth.get(entryMonth) / 60)}</span></div></th></tr>`
+                    : '';
+                currentMonth = entryMonth;
+                const statusMap = {
+                    Submitted: 'bg-yellow-100 text-yellow-800',
+                    Approved: 'bg-green-100 text-green-800',
+                    Rejected: 'bg-red-100 text-red-800',
+                    Fired: 'bg-red-200 text-red-800'
+                };
+                const statusClass = statusMap[entry.status] || 'bg-gray-100 text-gray-700';
+                const date = formatDateDisplay(entry.date_worked);
+                const actions = ['Submitted', 'Rejected', 'Approved'].includes(entry.status)
+                    ? `<div class="flex justify-end gap-2"><button onclick="openTimesheetEdit(${Number(entry.id)})" class="text-blue-700 hover:text-white bg-blue-50 hover:bg-blue-600 px-3 py-1 rounded font-bold">Edit</button><button onclick="deleteTimesheetEntry(${Number(entry.id)})" class="text-red-700 hover:text-white bg-red-50 hover:bg-red-600 px-3 py-1 rounded font-bold">Delete</button></div>`
+                    : '<span class="text-gray-400">Not editable</span>';
+                return monthHeading + `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-6 py-4">${date}</td>
+                        <td class="px-6 py-4 font-semibold">${escapeHtml(entry.project_name)}</td>
+                        <td class="px-6 py-4">${escapeHtml(entry.client_name)}</td>
+                        <td class="px-6 py-4 font-bold text-blue-700">${formatTimeDisplay(entry.hours_worked)}</td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-xs font-bold ${statusClass}">${escapeHtml(entry.status)}</span></td>
+                        <td class="px-6 py-4 text-right">${actions}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function openTimesheetEdit(entryId) {
+            const entry = timesheetEntriesById.get(Number(entryId));
+            if (!entry || !['Submitted', 'Rejected', 'Approved'].includes(entry.status)) return;
+
+            const dashboardRes = await fetch('/api/worker/dashboard', { cache: 'no-store' });
+            if (!dashboardRes.ok) return alert('Could not load your active projects.');
+            const dashboard = await dashboardRes.json();
+            const projectSelect = document.getElementById('editProjectSelect');
+            projectSelect.innerHTML = dashboard.projects.length
+                ? dashboard.projects.map(project => `<option value="${Number(project.id)}">${escapeHtml(project.name)}</option>`).join('')
+                : '<option value="">No active projects</option>';
+            const originalProjectAvailable = dashboard.projects.some(project => Number(project.id) === Number(entry.project_id));
+            projectSelect.value = originalProjectAvailable ? String(entry.project_id) : String(dashboard.projects[0]?.id || '');
+            document.getElementById('editingTimesheetId').value = entry.id;
+            document.getElementById('editEntryDate').value = entry.date_worked;
+            const totalMinutes = Math.round(Number(entry.hours_worked) * 60);
+            document.getElementById('editEntryHours').value = Math.floor(totalMinutes / 60);
+            document.getElementById('editEntryMinutes').value = totalMinutes % 60;
+            await loadEditProjectClients(originalProjectAvailable ? entry.client_id : '');
+            document.getElementById('editTimesheetDialog').showModal();
+        }
+
+        async function loadEditProjectClients(selectedClientId = '') {
+            const projectId = document.getElementById('editProjectSelect').value;
+            const clientSelect = document.getElementById('editClientSelect');
+            if (!projectId) {
+                clientSelect.innerHTML = '<option value="">No active projects</option>';
+                return;
+            }
+            const res = await fetch(`/api/projects/${projectId}/clients`, { cache: 'no-store' });
+            const clients = await res.json();
+            if (!res.ok) {
+                clientSelect.innerHTML = '<option value="">No clients available</option>';
+                return alert(clients.error || 'Could not load project clients.');
+            }
+            clientSelect.innerHTML = clients.length
+                ? '<option value="">Choose a client...</option>' + clients.map(client => `<option value="${Number(client.id)}">${escapeHtml(client.name)}</option>`).join('')
+                : '<option value="">No clients assigned</option>';
+            if (clients.length) clientSelect.value = String(selectedClientId || '');
+        }
+
+        function closeTimesheetEdit() {
+            document.getElementById('editTimesheetDialog').close();
+        }
+
+        async function saveTimesheetEdit(event) {
+            event.preventDefault();
+            const projectId = document.getElementById('editProjectSelect').value;
+            const clientId = document.getElementById('editClientSelect').value;
+            const date = document.getElementById('editEntryDate').value;
+            const hours = Number(document.getElementById('editEntryHours').value);
+            const minutes = Number(document.getElementById('editEntryMinutes').value);
+            const totalMinutes = hours * 60 + minutes;
+            if (!projectId || !clientId || !date || !Number.isInteger(hours) || !Number.isInteger(minutes) || minutes > 59 || totalMinutes <= 0 || totalMinutes > 1440) {
+                return alert('Choose a project, client, date, and a duration from 1 minute to 24 hours.');
+            }
+
+            const entryId = document.getElementById('editingTimesheetId').value;
+            const payload = { projectId, clientId, date, hours: Number((totalMinutes / 60).toFixed(2)) };
+            await updateTimesheetEntry(entryId, payload);
+        }
+
+        async function updateTimesheetEntry(entryId, payload) {
+            const res = await fetch(`/api/worker/timesheets/${entryId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                if (data.clientDailyLimit) return showClientDailyLimitDialog(data.clientDailyLimit);
+                return alert(data.error || 'Could not update timesheet entry.');
+            }
+
+            closeTimesheetEdit();
+            await Promise.all([loadTimesheet(), loadDashboard(), loadProfileBreakdown()]);
+            if (!document.getElementById('view-report').classList.contains('hidden')) await generateReport();
+        }
+
+        async function deleteTimesheetEntry(entryId) {
+            if (!confirm('Permanently delete this timesheet entry? Only submitted or rejected entries can be deleted.')) return;
+            const res = await fetch(`/api/worker/timesheets/${entryId}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not delete timesheet entry.');
+
+            await Promise.all([loadTimesheet(), loadDashboard(), loadProfileBreakdown()]);
+            if (!document.getElementById('view-report').classList.contains('hidden')) await generateReport();
+        }
+
+        async function loadProfileBreakdown() {
+            const start = document.getElementById('profileStart').value;
+            const end = document.getElementById('profileEnd').value;
+            const query = start && end ? `?${new URLSearchParams({ start, end })}` : '';
+            const res = await fetch(`/api/worker/breakdown${query}`, { cache: 'no-store' });
+            if (res.status === 401) return window.location.href = '/';
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not load your profile breakdown.');
+            profileBreakdownData = data;
+            document.getElementById('profilePeriodLabel').innerText = start && end ? `${start} to ${end}` : 'All time';
+
+            const projectTable = document.getElementById('profileProjects');
+            projectTable.innerHTML = data.projectBreakdown.length ? data.projectBreakdown.map(item => `
+                <tr>
+                    <td class="px-6 py-4 font-semibold">
+                        <button type="button" onclick="showProfileProjectDetails(${Number(item.project_id)})" class="text-left text-blue-700 hover:text-blue-900 hover:underline font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" aria-label="Show breakdown for ${escapeHtml(item.project_name)}">${escapeHtml(item.project_name)}</button>
+                    </td>
+                    <td class="px-6 py-4">${item.clients}</td>
+                    <td class="px-6 py-4 font-bold text-blue-700">${formatTimeDisplay(item.hours)}</td>
+                    <td class="px-6 py-4 font-bold ${Number(item.fired_hours) > 0 ? 'text-red-700' : 'text-gray-500'}">${formatTimeDisplay(item.fired_hours)}</td>
+                    <td class="px-6 py-4"><button type="button" onclick="showProfileProjectDetails(${Number(item.project_id)})" class="text-sm text-blue-700 hover:underline font-semibold">View details</button></td>
+                </tr>
+            `).join('') : '<tr><td colspan="5" class="p-6 text-center text-gray-500">No project breakdown yet.</td></tr>';
+
+            const clientTable = document.getElementById('profileClients');
+            clientTable.innerHTML = data.clientBreakdown.length ? data.clientBreakdown.map(item => `
+                <tr>
+                    <td class="px-6 py-4 font-semibold">${escapeHtml(item.client_name)}</td>
+                    <td class="px-6 py-4">${escapeHtml(item.project_name)}</td>
+                    <td class="px-6 py-4">${item.days}</td>
+                    <td class="px-6 py-4 font-bold text-emerald-700">${formatTimeDisplay(item.hours)}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" class="p-6 text-center text-gray-500">No client breakdown yet.</td></tr>';
+
+            if (selectedProfileProjectId !== null) {
+                const selectedProjectStillExists = data.projectBreakdown.some(
+                    project => Number(project.project_id) === selectedProfileProjectId
+                );
+                if (selectedProjectStillExists) {
+                    renderProfileProjectDetails(selectedProfileProjectId);
+                } else {
+                    closeProfileProjectDetails();
+                }
+            }
+        }
+
+        function showProfileProjectDetails(projectId) {
+            selectedProfileProjectId = Number(projectId);
+            renderProfileProjectDetails(selectedProfileProjectId);
+        }
+
+        function renderProfileProjectDetails(projectId) {
+            const project = profileBreakdownData?.projectBreakdown.find(
+                item => Number(item.project_id) === Number(projectId)
+            );
+            if (!project) return closeProfileProjectDetails();
+
+            const start = profileBreakdownData.start;
+            const end = profileBreakdownData.end;
+            document.getElementById('profileProjectDetailsTitle').innerText = `${project.project_name} - Breakdown`;
+            document.getElementById('profileProjectDetailsPeriod').innerText = start && end
+                ? `Selected period: ${start} to ${end}`
+                : 'Selected period: All time';
+
+            const metricCard = (title, value, classes) => `
+                <div class="rounded-lg border p-4 ${classes}">
+                    <p class="text-xs font-bold uppercase">${title}</p>
+                    <p class="mt-1 text-xl font-black">${value}</p>
+                </div>
+            `;
+            document.getElementById('profileProjectStats').innerHTML = [
+                metricCard('Weekdays Worked', String(project.days_worked), 'bg-emerald-50 border-emerald-100 text-emerald-800'),
+                metricCard('Weekdays Missed', project.missed_days === null ? 'Select dates' : String(project.missed_days), 'bg-amber-50 border-amber-100 text-amber-800'),
+                metricCard('Valid Work Time', formatTimeDisplay(project.hours), 'bg-blue-50 border-blue-100 text-blue-800'),
+                metricCard('Fired Time', formatTimeDisplay(project.fired_hours), 'bg-red-50 border-red-100 text-red-800')
+            ].join('');
+
+            const clients = profileBreakdownData.clientBreakdown.filter(
+                item => Number(item.project_id) === Number(projectId)
+            );
+            document.getElementById('profileProjectClients').innerHTML = clients.length
+                ? clients.map(client => `
+                    <tr>
+                        <td class="px-6 py-4 font-semibold">${escapeHtml(client.client_name)}</td>
+                        <td class="px-6 py-4">${client.days_worked}</td>
+                        <td class="px-6 py-4">${client.missed_days === null ? 'Select dates' : client.missed_days}</td>
+                        <td class="px-6 py-4 font-bold text-blue-700">${formatTimeDisplay(client.hours)}</td>
+                        <td class="px-6 py-4 font-bold ${Number(client.fired_hours) > 0 ? 'text-red-700' : 'text-gray-500'}">${formatTimeDisplay(client.fired_hours)}</td>
+                    </tr>
+                `).join('')
+                : '<tr><td colspan="5" class="p-6 text-center text-gray-500">No client entries in this period.</td></tr>';
+
+            document.getElementById('profileProjectDetails').classList.remove('hidden');
+            document.getElementById('profileProjectDetails').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function closeProfileProjectDetails() {
+            selectedProfileProjectId = null;
+            document.getElementById('profileProjectDetails').classList.add('hidden');
+        }
+
+        async function applyProfileDateRange() {
+            const start = document.getElementById('profileStart').value;
+            const end = document.getElementById('profileEnd').value;
+            if (!start || !end) return alert('Choose both a start date and an end date, or use Show All Time.');
+            if (start > end) return alert('Start date must be on or before the end date.');
+            await loadProfileBreakdown();
+        }
+
+        async function clearProfileDateRange() {
+            document.getElementById('profileStart').value = '';
+            document.getElementById('profileEnd').value = '';
+            await loadProfileBreakdown();
+        }
+
+        async function generateReport() {
+            const start = document.getElementById('reportStart').value;
+            const end = document.getElementById('reportEnd').value;
+            if (!start || !end) return alert('Please select a start and end date.');
+            if (start > end) return alert('Start date must be on or before the end date.');
+
+            const query = new URLSearchParams({ start, end });
+            const res = await fetch(`/api/worker/report?${query}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Could not load the selected date range.');
+
+            document.getElementById('reportContainer').classList.remove('hidden');
+            document.getElementById('reportPeriodLabel').innerText = `${start} to ${end}`;
+
+            let validTotal = 0;
+            let firedTotal = 0;
+            const clientBreakdown = {};
+
+            const tbody = document.getElementById('reportTableBody');
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-gray-500">No records found for this date range.</td></tr>';
+                document.getElementById('reportValidTotal').innerText = '0h';
+                document.getElementById('reportFiredTotal').innerText = '0h';
+                document.getElementById('reportClientBreakdown').innerHTML = '<p class="text-sm text-gray-500">No data</p>';
+                return;
+            }
+
+            tbody.innerHTML = data.map((row, index) => {
+                const dateStr = formatDateDisplay(row.date_worked);
+                const isFired = row.status === 'Fired';
+
+                if (!clientBreakdown[row.client_name]) clientBreakdown[row.client_name] = { valid: 0, fired: 0 };
+                if (isFired) {
+                    firedTotal += row.hours_worked;
+                    clientBreakdown[row.client_name].fired += row.hours_worked;
+                } else {
+                    validTotal += row.hours_worked;
+                    clientBreakdown[row.client_name].valid += row.hours_worked;
+                }
+
+                const rowClass = isFired ? 'bg-red-50' : 'hover:bg-slate-50';
+                const textClass = isFired ? 'text-red-600' : 'text-gray-800';
+                const clientClass = isFired ? 'text-red-600 line-through' : 'text-gray-600';
+                const actionHtml = isFired
+                    ? '<span class="bg-red-200 text-red-800 px-2 py-1 rounded text-xs font-bold uppercase">FIRED</span>'
+                    : `<button onclick="markAsFired(${Number(row.id)})" class="text-xs bg-gray-200 hover:bg-red-600 hover:text-white text-gray-700 px-3 py-1 rounded font-bold transition">Mark Fired</button>`;
+
+                return `
+                    <tr class="${rowClass} border-b">
+                        <td class="px-4 py-3 font-semibold text-gray-400">${index + 1}</td>
+                        <td class="px-4 py-3 font-medium ${textClass}">${dateStr}</td>
+                        <td class="px-4 py-3 text-gray-500">${escapeHtml(row.project_name)}</td>
+                        <td class="px-4 py-3 font-bold ${clientClass}">${escapeHtml(row.client_name)}</td>
+                        <td class="px-4 py-3 font-black ${textClass}">${formatTimeDisplay(row.hours_worked)}</td>
+                        <td class="px-4 py-3 text-right">${actionHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('reportValidTotal').innerText = formatTimeDisplay(validTotal);
+            document.getElementById('reportFiredTotal').innerText = formatTimeDisplay(firedTotal);
+
+            let breakdownHtml = '';
+            for (const [clientName, hours] of Object.entries(clientBreakdown)) {
+                breakdownHtml += `
+                    <div class="flex justify-between items-center border-b pb-2 last:border-0">
+                        <span class="font-bold text-gray-700">${escapeHtml(clientName)}</span>
+                        <div class="text-right">
+                            <div class="text-blue-600 font-black text-sm">${formatTimeDisplay(hours.valid)}</div>
+                            ${hours.fired > 0 ? `<div class="text-red-500 text-xs font-semibold">(+ ${formatTimeDisplay(hours.fired)} Fired)</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            }
+            document.getElementById('reportClientBreakdown').innerHTML = breakdownHtml;
+        }
+
+        async function markAsFired(id) {
+            if (!confirm('Are you sure? This will invalidate the time, mark it in red, and remove it from your total hours. This cannot be undone.')) return;
+            await fetch(`/api/worker/timesheets/${id}/fire`, { method: 'POST' });
+            generateReport();
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

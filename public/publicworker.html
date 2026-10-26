@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Worker Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/csrf.js"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+    <nav class="bg-white shadow mb-6">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex justify-between items-center">
+            <h1 class="text-xl font-bold text-gray-800" id="welcomeMsg">Welcome</h1>
+            <a href="/" class="text-red-600 font-medium text-sm">Logout</a>
+        </div>
+    </nav>
+
+    <main class="max-w-4xl mx-auto px-4 space-y-6">
+        <!-- Dashboard Stats -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="statsGrid">
+            <!-- Populated via JS -->
+        </div>
+
+        <h2 class="text-xl font-bold text-gray-800 mt-8 mb-4">MY PROJECTS</h2>
+        <div class="space-y-4" id="projectsList">
+            <!-- Populated via JS -->
+        </div>
+    </main>
+
+    <!-- Simple Submit Modal -->
+    <div id="submitModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-md">
+            <h3 class="text-lg font-bold mb-4" id="modalProjectName">Add Work Hours</h3>
+            <form id="submitHoursForm" class="space-y-4">
+                <input type="hidden" id="projectId">
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">DATE:</label>
+                    <input type="date" id="workDate" class="mt-1 block w-full border p-2 rounded-md" required>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">CLIENT:</label>
+                    <select id="clientSelect" class="mt-1 block w-full border p-2 rounded-md bg-white" required>
+                        <option value="">[Select client ▼]</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">HOURS WORKED:</label>
+                    <input type="number" id="workHours" step="0.25" min="0.25" max="24" class="mt-1 block w-full border p-2 rounded-md" placeholder="e.g. 3.5" required>
+                </div>
+
+                <div class="flex space-x-3 pt-4">
+                    <button type="button" onclick="closeModal()" class="w-1/2 bg-gray-200 text-gray-800 p-2 rounded-md">CANCEL</button>
+                    <button type="submit" class="w-1/2 bg-blue-600 text-white p-2 rounded-md font-bold">SUBMIT HOURS</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, character => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[character]);
+        }
+
+        document.getElementById('welcomeMsg').innerText = `WELCOME, ${localStorage.getItem('userName').toUpperCase()}`;
+
+        async function loadDashboard() {
+            const res = await fetch('/api/worker/dashboard');
+            if (res.status === 401) return window.location.href = '/';
+            const data = await res.json();
+
+            // Render Stats
+            const s = data.stats;
+            document.getElementById('statsGrid').innerHTML = `
+                <div class="bg-white p-4 rounded shadow text-center"><p class="text-sm text-gray-500">TOTAL HOURS</p><p class="text-2xl font-bold">${s.totalHours}h</p></div>
+                <div class="bg-white p-4 rounded shadow text-center"><p class="text-sm text-gray-500">DAYS WORKED</p><p class="text-2xl font-bold">${s.daysWorked}</p></div>
+                <div class="bg-white p-4 rounded shadow text-center"><p class="text-sm text-gray-500">PROJECTS</p><p class="text-2xl font-bold">${s.projectsCount}</p></div>
+                <div class="bg-white p-4 rounded shadow text-center"><p class="text-sm text-gray-500">CLIENTS</p><p class="text-2xl font-bold">${s.clientsCount}</p></div>
+            `;
+
+            // Render Projects
+            document.getElementById('projectsList').innerHTML = data.projects.map(p => `
+                <div class="bg-white p-5 rounded-lg shadow border-l-4 border-blue-500 flex justify-between items-center">
+                    <div>
+                        <h3 class="font-bold text-lg text-gray-800">${escapeHtml(p.name)}</h3>
+                        <p class="text-sm text-gray-500">${p.hours_logged}h recorded</p>
+                    </div>
+                    <button onclick="openModal(Number(this.dataset.projectId), this.dataset.projectName)" data-project-id="${Number(p.id)}" data-project-name="${escapeHtml(p.name)}" class="bg-gray-100 text-blue-600 px-4 py-2 rounded font-semibold text-sm hover:bg-gray-200 border border-gray-300">
+                        OPEN PROJECT
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        async function openModal(projectId, projectName) {
+            document.getElementById('projectId').value = projectId;
+            document.getElementById('modalProjectName').innerText = projectName;
+            
+            // Set today's date automatically to save time
+            document.getElementById('workDate').valueAsDate = new Date();
+            
+            // Fetch ONLY clients for THIS project (Requirement #5)
+            const res = await fetch(`/api/projects/${projectId}/clients`);
+            const clients = await res.json();
+            
+            const select = document.getElementById('clientSelect');
+            select.innerHTML = '<option value="">[Select client ▼]</option>' + 
+                clients.map(c => `<option value="${Number(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+            
+            document.getElementById('submitModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('submitModal').classList.add('hidden');
+            document.getElementById('submitHoursForm').reset();
+        }
+
+        document.getElementById('submitHoursForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                projectId: document.getElementById('projectId').value,
+                date: document.getElementById('workDate').value,
+                clientId: document.getElementById('clientSelect').value,
+                hours: document.getElementById('workHours').value
+            };
+
+            const res = await fetch('/api/timesheets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (res.ok) {
+                alert('Hours submitted successfully!');
+                closeModal();
+                loadDashboard(); // Refresh stats instantly
+            }
+        });
+
+        loadDashboard();
+    </script>
+</body>
+</html>
